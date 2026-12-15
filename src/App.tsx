@@ -138,14 +138,14 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen flex-col bg-[#F7FAFF] text-[#1F2A55] overflow-hidden">
+    <div className="flex h-screen flex-col bg-[#F8FAFC] text-[#1F2A55] overflow-hidden">
       {/* Top Navbar */}
-      <header className="shrink-0 border-b border-[#B1D1E6] bg-white px-4 py-2.5 shadow-[0_1px_3px_rgba(5,111,236,0.06)]">
+      <header className="shrink-0 border-b border-slate-200 bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Brand + Nav Tabs */}
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E6F3FA] border border-[#ACE0FF] p-1">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 p-1">
                 <img src="/ischool-logo.svg" alt="iSchool" className="h-full w-full object-contain" />
               </div>
               <div>
@@ -153,13 +153,13 @@ export function App() {
                   <span className="text-sm font-extrabold tracking-tight text-[#056FEC]">iSchool</span>
                   <span className="text-xs font-bold text-[#1F2A55]">Tutor–School Board</span>
                 </div>
-                <p className="text-[11px] text-[#597587]">
+                <p className="text-[11px] text-slate-500">
                   {state.tutors.length} tutors · {state.schools.length} schools · {state.assignments.length} assignments
                 </p>
               </div>
             </div>
 
-            <nav className="flex items-center gap-1 rounded-xl bg-[#E6EDF1] p-1 text-xs">
+            <nav className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs">
               {(
                 [
                   { id: 'board', label: 'Board', Icon: Kanban },
@@ -175,7 +175,7 @@ export function App() {
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition ${
                     activeTab === id
                       ? 'bg-[#056FEC] text-white shadow-xs'
-                      : 'text-[#597587] hover:bg-[#E6F3FA] hover:text-[#1F2A55]'
+                      : 'text-slate-600 hover:bg-white/80 hover:text-[#1F2A55]'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -189,19 +189,19 @@ export function App() {
           <div className="flex flex-wrap items-center gap-2">
             {/* Global Search */}
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#85A5B9]" />
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
               <input
                 type="text"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Global search tutor / school..."
-                className="w-52 sm:w-60 rounded-xl border border-[#B1D1E6] bg-[#F7FAFF] py-1.5 pl-8 pr-7 text-xs text-[#1F2A55] placeholder:text-[#85A5B9] focus:border-[#056FEC] focus:bg-white focus:outline-none bidi-text"
+                className="w-52 sm:w-60 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-7 text-xs text-[#1F2A55] placeholder:text-slate-400 focus:border-[#056FEC] focus:bg-white focus:outline-none bidi-text"
               />
               {globalSearch && (
                 <button
                   type="button"
                   onClick={() => setGlobalSearch('')}
-                  className="absolute right-2 top-1.5 text-[#85A5B9] hover:text-[#1F2A55]"
+                  className="absolute right-2 top-1.5 text-slate-400 hover:text-[#1F2A55]"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -209,23 +209,23 @@ export function App() {
             </div>
 
             {/* Undo / Redo */}
-            <div className="flex items-center rounded-xl border border-[#B1D1E6] bg-white">
+            <div className="flex items-center rounded-xl border border-slate-200 bg-white">
               <button
                 type="button"
                 onClick={undo}
                 disabled={!canUndo}
                 title="Undo (Ctrl+Z)"
-                className="px-2 py-1.5 text-[#597587] hover:bg-[#E6F3FA] hover:text-[#056FEC] disabled:opacity-35 rounded-l-xl"
+                className="px-2 py-1.5 text-slate-500 hover:bg-slate-50 hover:text-[#056FEC] disabled:opacity-35 rounded-l-xl"
               >
                 <Undo2 className="h-3.5 w-3.5" />
               </button>
-              <div className="h-4 w-px bg-[#B1D1E6]" />
+              <div className="h-4 w-px bg-slate-200" />
               <button
                 type="button"
                 onClick={redo}
                 disabled={!canRedo}
                 title="Redo (Ctrl+Y)"
-                className="px-2 py-1.5 text-[#597587] hover:bg-[#E6F3FA] hover:text-[#056FEC] disabled:opacity-35 rounded-r-xl"
+                className="px-2 py-1.5 text-slate-500 hover:bg-slate-50 hover:text-[#056FEC] disabled:opacity-35 rounded-r-xl"
               >
                 <Redo2 className="h-3.5 w-3.5" />
               </button>
@@ -238,10 +238,10 @@ export function App() {
                 onClick={() => setShowWarnings((v) => !v)}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
                   errorCount > 0
-                    ? 'border-[#FFD1D1] bg-[#FFD1D1]/50 text-[#AA1818] hover:bg-[#FFD1D1]/80'
+                    ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70'
                     : warnings.length > 0
-                    ? 'border-[#FFBB1C] bg-[#FCF9E5] text-[#B4810B] hover:bg-[#FFF3B8]'
-                    : 'border-[#BCECCA] bg-[#BCECCA]/40 text-[#0A852D]'
+                    ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100/70'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700'
                 }`}
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
@@ -287,10 +287,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void handlePreviewBundledExcel()}
-                className="hidden xl:inline-flex items-center gap-1 rounded-xl border border-[#B1D1E6] bg-[#E6F3FA]/60 px-2.5 py-1.5 text-xs font-semibold text-[#043FAD] hover:bg-[#E6F3FA]"
+                className="hidden xl:inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 title="Open Import Preview on the bundled B2B Excel file"
               >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-[#056FEC]" />
+                <FileSpreadsheet className="h-3.5 w-3.5 text-slate-500" />
                 Preview Seed
               </button>
 
@@ -300,27 +300,27 @@ export function App() {
                   exportBoardToExcel(state.tutors, state.schools, state.assignments);
                   showNotice('ok', 'Exported Excel workbook (.xlsx).');
                 }}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#B1D1E6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F2A55] hover:bg-[#E6F3FA]"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F2A55] hover:bg-slate-50"
                 title="Export board to Excel (.xlsx)"
               >
-                <Download className="h-3.5 w-3.5 text-[#0EAA3A]" />
+                <Download className="h-3.5 w-3.5 text-slate-500" />
                 XLSX
               </button>
 
               <button
                 type="button"
                 onClick={handleExportJson}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#B1D1E6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F2A55] hover:bg-[#E6F3FA]"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F2A55] hover:bg-slate-50"
                 title="Export full state as JSON"
               >
-                <FileJson className="h-3.5 w-3.5 text-[#056FEC]" />
+                <FileJson className="h-3.5 w-3.5 text-slate-500" />
                 JSON
               </button>
 
               <button
                 type="button"
                 onClick={() => jsonInputRef.current?.click()}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#B1D1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#597587] hover:bg-[#E6F3FA] hover:text-[#1F2A55]"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-[#1F2A55]"
                 title="Restore from JSON backup"
               >
                 Restore
@@ -332,7 +332,7 @@ export function App() {
                   resetToSeed();
                   showNotice('ok', 'Reset board to initial Excel seed data.');
                 }}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#B1D1E6] bg-white px-2 py-1.5 text-xs text-[#597587] hover:bg-[#E6F3FA] hover:text-[#1F2A55]"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-500 hover:bg-slate-50 hover:text-[#1F2A55]"
                 title="Reset to seed data"
               >
                 <RotateCcw className="h-3.5 w-3.5" />

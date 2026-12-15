@@ -35,28 +35,28 @@ export const WarningsPanel: React.FC<WarningsPanelProps> = ({ warnings, onFocusW
   }, [warnings, typeFilter]);
 
   return (
-    <aside className="flex w-full shrink-0 flex-col border-l border-[#B1D1E6] bg-white lg:w-88">
-      <div className="flex items-center justify-between border-b border-[#B1D1E6] bg-[#F7FAFF] px-4 py-3">
+    <aside className="flex w-full shrink-0 flex-col border-l border-slate-200 bg-white lg:w-88">
+      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
         <div className="flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4 text-[#FFBB1C]" />
+          <AlertTriangle className="h-4 w-4 text-amber-500" />
           <h3 className="text-sm font-bold text-[#1F2A55]">Smart Warnings ({warnings.length})</h3>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg p-1 text-[#85A5B9] hover:bg-[#E6F3FA] hover:text-[#1F2A55]"
+          className="rounded-lg p-1 text-slate-400 hover:bg-slate-200/70 hover:text-[#1F2A55]"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
       {/* Type filter chips */}
-      <div className="flex flex-wrap gap-1 border-b border-[#E6EDF1] p-2.5">
+      <div className="flex flex-wrap gap-1 border-b border-slate-100 p-2.5">
         <button
           type="button"
           onClick={() => setTypeFilter('all')}
-          className={`rounded-lg px-2 py-1 text-[10px] font-bold ${
-            typeFilter === 'all' ? 'bg-[#1F2A55] text-white' : 'bg-[#E6EDF1] text-[#597587] hover:bg-[#E6F3FA]'
+          className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+            typeFilter === 'all' ? 'bg-[#1F2A55] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
           }`}
         >
           All ({warnings.length})
@@ -69,8 +69,8 @@ export const WarningsPanel: React.FC<WarningsPanelProps> = ({ warnings, onFocusW
               key={t}
               type="button"
               onClick={() => setTypeFilter(t)}
-              className={`rounded-lg px-2 py-1 text-[10px] font-bold ${
-                typeFilter === t ? 'bg-[#056FEC] text-white' : 'bg-[#E6EDF1] text-[#597587] hover:bg-[#E6F3FA]'
+              className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                typeFilter === t ? 'bg-[#056FEC] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               {TYPE_LABELS[t]} ({count})
@@ -82,8 +82,8 @@ export const WarningsPanel: React.FC<WarningsPanelProps> = ({ warnings, onFocusW
       {/* List */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2 max-h-[380px] lg:max-h-none">
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 text-center text-[#85A5B9]">
-            <CheckCircle2 className="h-8 w-8 text-[#0EAA3A] mb-2" />
+          <div className="flex flex-col items-center justify-center py-10 text-center text-slate-400">
+            <CheckCircle2 className="h-8 w-8 text-emerald-500 mb-2" />
             <p className="text-xs font-semibold text-[#1F2A55]">No warnings in this category.</p>
           </div>
         ) : (
@@ -92,35 +92,35 @@ export const WarningsPanel: React.FC<WarningsPanelProps> = ({ warnings, onFocusW
               key={w.id}
               type="button"
               onClick={() => onFocusWarning(w)}
-              className={`w-full text-left rounded-xl border p-2.5 text-xs transition hover:shadow-xs ${
+              className={`w-full text-left rounded-xl border p-2.5 text-xs transition hover:shadow-2xs ${
                 w.severity === 'error'
-                  ? 'border-[#FFD1D1] bg-[#FFD1D1]/30 hover:bg-[#FFD1D1]/50'
+                  ? 'border-rose-200 bg-rose-50/60 hover:bg-rose-50'
                   : w.severity === 'warning'
-                  ? 'border-[#FFBB1C]/60 bg-[#FCF9E5] hover:bg-[#FFF3B8]/60'
-                  : 'border-[#ACE0FF] bg-[#E6F3FA]/60 hover:bg-[#E6F3FA]'
+                  ? 'border-amber-200 bg-amber-50/60 hover:bg-amber-50'
+                  : 'border-slate-200 bg-slate-50/70 hover:bg-blue-50/50'
               }`}
             >
               <div className="flex items-center gap-1.5 font-bold">
                 {w.severity === 'error' ? (
-                  <AlertCircle className="h-3.5 w-3.5 text-[#DE1F1F] shrink-0" />
+                  <AlertCircle className="h-3.5 w-3.5 text-rose-600 shrink-0" />
                 ) : w.severity === 'warning' ? (
-                  <AlertTriangle className="h-3.5 w-3.5 text-[#B4810B] shrink-0" />
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                 ) : (
                   <Info className="h-3.5 w-3.5 text-[#056FEC] shrink-0" />
                 )}
                 <span
                   className={
                     w.severity === 'error'
-                      ? 'text-[#AA1818]'
+                      ? 'text-rose-700'
                       : w.severity === 'warning'
-                      ? 'text-[#B4810B]'
+                      ? 'text-amber-700'
                       : 'text-[#043FAD]'
                   }
                 >
                   {w.title}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#1F2A55] bidi-text">{w.message}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-700 bidi-text">{w.message}</p>
             </button>
           ))
         )}
