@@ -12,7 +12,6 @@ const TYPE_LABELS: Record<WarningType, string> = {
   double_booked: 'Double-booked',
   out_tutor_assigned: 'Out Tutor Assigned',
   passed_start_no_main: 'Started / No Main',
-  language_mismatch: 'Language Mismatch',
   under_staffed: 'Under-staffed',
   over_staffed: 'Over-staffed',
   needs_review: 'Needs Review',

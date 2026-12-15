@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -10,11 +10,10 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { Columns3, Hand, LayoutGrid } from 'lucide-react';
+import { Building2, PanelLeftOpen } from 'lucide-react';
 import type {
   Assignment,
   AssignmentRole,
-  BoardLayout,
   BoardWarning,
   School,
   SchoolLanguage,
@@ -24,6 +23,7 @@ import type {
 import { AssignmentModal, assignmentModalInitialProps } from './AssignmentModal';
 import { LanguageBadge } from './Badges';
 import { SchoolCard } from './SchoolCard';
+import { SchoolDetailView } from './SchoolDetailView';
 import { TutorPool } from './TutorPool';
 import { WarningsPanel } from './WarningsPanel';
 
@@ -42,9 +42,9 @@ interface BoardViewProps {
   onUpdateSchool: (school: School) => void;
 }
 
-type PendingSupportDrop =
-  | { kind: 'new'; tutorId: string; schoolId: string }
-  | { kind: 'move'; assignment: Assignment; targetSchoolId: string };
+type PendingAssignmentModal =
+  | { kind: 'new'; tutorId: string; schoolId: string; initialRole: AssignmentRole }
+  | { kind: 'move'; assignment: Assignment; targetSchoolId: string; initialRole: AssignmentRole };
 
 export const BoardView: React.FC<BoardViewProps> = ({
   tutors,
@@ -60,7 +60,8 @@ export const BoardView: React.FC<BoardViewProps> = ({
   onMoveAssignment,
   onUpdateSchool,
 }) => {
-  const [layout, setLayout] = useState<BoardLayout>('columns');
+  const [isPoolCollapsed, setIsPoolCollapsed] = useState(false);
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(null);
   const [langFilter, setLangFilter] = useState<'ALL' | SchoolLanguage>('ALL');
   const [sessionFilter, setSessionFilter] = useState<'ALL' | SessionStatus>('ALL');
   const [coverageFilter, setCoverageFilter] = useState<'ALL' | 'short' | 'covered'>('ALL');
@@ -72,83 +73,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
   >(null);
 
   const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
-  const [pendingSupport, setPendingSupport] = useState<PendingSupportDrop | null>(null);
-  const [isPanning, setIsPanning] = useState(false);
-
-  const boardScrollRef = useRef<HTMLDivElement>(null);
-  const panStateRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    scrollLeft: number;
-    scrollTop: number;
-  } | null>(null);
-
-  useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => {
-      const pan = panStateRef.current;
-      const el = boardScrollRef.current;
-      if (!pan || !el || activeDrag) return;
-      const dx = e.clientX - pan.startX;
-      const dy = e.clientY - pan.startY;
-      if (!pan.active && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
-        pan.active = true;
-        setIsPanning(true);
-      }
-      if (pan.active) {
-        el.scrollLeft = pan.scrollLeft - dx;
-        el.scrollTop = pan.scrollTop - dy;
-      }
-    };
-
-    const stopPan = () => {
-      if (panStateRef.current) {
-        panStateRef.current = null;
-        setIsPanning(false);
-      }
-    };
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', stopPan);
-    window.addEventListener('pointercancel', stopPan);
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', stopPan);
-      window.removeEventListener('pointercancel', stopPan);
-    };
-  }, [activeDrag]);
-
-  const handleBoardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || activeDrag) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('button, input, select, a, textarea, label, [data-no-pan="true"]')) {
-      return;
-    }
-    const el = boardScrollRef.current;
-    if (!el) return;
-    panStateRef.current = {
-      active: false,
-      startX: e.clientX,
-      startY: e.clientY,
-      scrollLeft: el.scrollLeft,
-      scrollTop: el.scrollTop,
-    };
-  };
-
-  const handleBoardWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (layout !== 'columns') return;
-    const el = boardScrollRef.current;
-    if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-    // Allow inner vertical scroll inside a tall card if that card can scroll in the wheel direction
-    const target = e.target as HTMLElement | null;
-    const innerScroll = target?.closest('.overflow-y-auto') as HTMLElement | null;
-    if (innerScroll && innerScroll !== el) {
-      const canScrollDown = e.deltaY > 0 && innerScroll.scrollTop + innerScroll.clientHeight < innerScroll.scrollHeight - 1;
-      const canScrollUp = e.deltaY < 0 && innerScroll.scrollTop > 0;
-      if (canScrollDown || canScrollUp) return;
-    }
-    el.scrollLeft += e.deltaY;
-  };
+  const [pendingSupport, setPendingSupport] = useState<PendingAssignmentModal | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -177,7 +102,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
         map.set(w.schoolId, list);
       }
       // Also attach tutor-level errors (e.g. double-booked / out) to each affected school
-      if (!w.schoolId && w.assignmentIds && w.assignmentIds.length > 0) {
+      if (w.assignmentIds && w.assignmentIds.length > 0) {
         for (const aid of w.assignmentIds) {
           const asg = assignments.find((x) => x.id === aid);
           if (asg) {
@@ -204,7 +129,9 @@ export const BoardView: React.FC<BoardViewProps> = ({
       if (coverageFilter === 'covered' && isShort) return false;
 
       if (search) {
-        const schoolMatches = `${s.name} ${s.government} ${s.grades} ${s.educationOwner}`.toLowerCase().includes(search);
+        const schoolMatches = `${s.id} ${s.name} ${s.government} ${s.grades} ${s.educationOwner}`
+          .toLowerCase()
+          .includes(search);
         const tutorMatches = sAsg.some((a) => {
           const t = tutorMap.get(a.tutorId);
           return t && `${t.id} ${t.name}`.toLowerCase().includes(search);
@@ -214,6 +141,11 @@ export const BoardView: React.FC<BoardViewProps> = ({
       return true;
     });
   }, [schools, langFilter, sessionFilter, coverageFilter, assignmentsBySchool, globalSearch, tutorMap]);
+
+  const selectedSchool = selectedSchoolId ? schoolMap.get(selectedSchoolId) ?? null : null;
+  const selectedIndex = selectedSchool
+    ? filteredSchools.findIndex((s) => s.id === selectedSchool.id)
+    : -1;
 
   const handleDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current as
@@ -243,6 +175,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
     const dropData = over.data.current as
       | { type: 'pool' }
       | { type: 'school-zone'; schoolId: string; role: AssignmentRole }
+      | { type: 'school-overview'; schoolId: string }
       | undefined;
 
     if (!dragData || !dropData) return;
@@ -255,7 +188,25 @@ export const BoardView: React.FC<BoardViewProps> = ({
       return;
     }
 
-    // 2. Dropped on a school Main/Support zone
+    // 2. Dropped directly onto a School Overview card -> open AssignmentModal to pick Main/Support & days
+    if (dropData.type === 'school-overview') {
+      const { schoolId } = dropData;
+      if (dragData.type === 'pool-tutor') {
+        setPendingSupport({ kind: 'new', tutorId: dragData.tutorId, schoolId, initialRole: 'Main' });
+      } else if (dragData.type === 'assignment') {
+        const asg = dragData.assignment;
+        if (asg.schoolId === schoolId) return;
+        setPendingSupport({
+          kind: 'move',
+          assignment: asg,
+          targetSchoolId: schoolId,
+          initialRole: asg.role,
+        });
+      }
+      return;
+    }
+
+    // 3. Dropped on a school Main/Support zone inside School Detail View
     if (dropData.type === 'school-zone') {
       const { schoolId, role } = dropData;
 
@@ -269,7 +220,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
             note: '',
           });
         } else {
-          setPendingSupport({ kind: 'new', tutorId: dragData.tutorId, schoolId });
+          setPendingSupport({ kind: 'new', tutorId: dragData.tutorId, schoolId, initialRole: 'Support' });
         }
       } else if (dragData.type === 'assignment') {
         const asg = dragData.assignment;
@@ -277,20 +228,48 @@ export const BoardView: React.FC<BoardViewProps> = ({
         if (role === 'Main') {
           onMoveAssignment(asg.id, schoolId, 'Main', []);
         } else {
-          setPendingSupport({ kind: 'move', assignment: asg, targetSchoolId: schoolId });
+          setPendingSupport({
+            kind: 'move',
+            assignment: asg,
+            targetSchoolId: schoolId,
+            initialRole: 'Support',
+          });
         }
       }
     }
   };
 
   const handleFocusWarning = (w: BoardWarning) => {
-    setHighlightedSchoolId(w.schoolId ?? null);
+    const resolvedSchoolId =
+      w.schoolId ??
+      (w.assignmentIds?.[0] ? assignments.find((a) => a.id === w.assignmentIds![0])?.schoolId : undefined);
+
+    setHighlightedSchoolId(resolvedSchoolId ?? null);
     setHighlightedTutorId(w.tutorId ?? null);
-    if (w.schoolId) {
-      document.getElementById(`school-card-${w.schoolId}`)?.scrollIntoView({
-        behavior: 'smooth',
-        inline: 'center',
-        block: 'nearest',
+
+    if (resolvedSchoolId) {
+      setSelectedSchoolId(resolvedSchoolId);
+    } else if (w.tutorId && isPoolCollapsed) {
+      setIsPoolCollapsed(false);
+    }
+  };
+
+  const handleQuickAssign = (tutor: Tutor, role: AssignmentRole) => {
+    if (!selectedSchool) return;
+    if (role === 'Main') {
+      onAddAssignment({
+        tutorId: tutor.id,
+        schoolId: selectedSchool.id,
+        role: 'Main',
+        dates: [],
+        note: '',
+      });
+    } else {
+      setPendingSupport({
+        kind: 'new',
+        tutorId: tutor.id,
+        schoolId: selectedSchool.id,
+        initialRole: 'Support',
       });
     }
   };
@@ -313,7 +292,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
       onDragEnd={handleDragEnd}
     >
       <div className="flex flex-1 flex-col lg:flex-row min-h-0 overflow-hidden">
-        {/* Left Sidebar: Tutor Pool */}
+        {/* Left Sidebar: Collapsible Tutor Pool */}
         <TutorPool
           tutors={tutors}
           assignments={assignments}
@@ -321,121 +300,148 @@ export const BoardView: React.FC<BoardViewProps> = ({
           globalSearch={globalSearch}
           highlightedTutorId={highlightedTutorId}
           onSelectTutor={(tid) => setHighlightedTutorId((prev) => (prev === tid ? null : tid))}
+          isCollapsed={isPoolCollapsed}
+          onToggleCollapse={() => setIsPoolCollapsed((v) => !v)}
         />
 
-        {/* Center: Schools Board */}
-        <section className="flex flex-1 flex-col min-w-0 min-h-0 bg-[#F7FAFF]">
-          {/* Board toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B1D1E6] bg-white px-4 py-2.5">
+        {/* Center: Schools Overview or School Detailed View */}
+        <section className="flex flex-1 flex-col min-w-0 min-h-0 bg-[#F7FAFF] overflow-hidden">
+          {/* Board Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B1D1E6] bg-white px-4 py-2.5 shrink-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold text-[#1F2A55]">
-                Schools ({filteredSchools.length}/{schools.length})
-              </span>
-              <select
-                value={langFilter}
-                onChange={(e) => setLangFilter(e.target.value as 'ALL' | SchoolLanguage)}
-                className="rounded-lg border border-[#B1D1E6] bg-[#F7FAFF] px-2 py-1 text-xs font-semibold text-[#1F2A55] focus:border-[#056FEC] focus:outline-none"
-              >
-                <option value="ALL">All Languages</option>
-                <option value="English">English</option>
-                <option value="Arabic">Arabic</option>
-              </select>
-              <select
-                value={sessionFilter}
-                onChange={(e) => setSessionFilter(e.target.value as 'ALL' | SessionStatus)}
-                className="rounded-lg border border-[#B1D1E6] bg-[#F7FAFF] px-2 py-1 text-xs font-semibold text-[#1F2A55] focus:border-[#056FEC] focus:outline-none"
-              >
-                <option value="ALL">Online & Offline</option>
-                <option value="Offline">Offline</option>
-                <option value="Online">Online</option>
-              </select>
-              <select
-                value={coverageFilter}
-                onChange={(e) => setCoverageFilter(e.target.value as 'ALL' | 'short' | 'covered')}
-                className="rounded-lg border border-[#B1D1E6] bg-[#F7FAFF] px-2 py-1 text-xs font-semibold text-[#1F2A55] focus:border-[#056FEC] focus:outline-none"
-              >
-                <option value="ALL">All Coverage</option>
-                <option value="short">Short / Needs Tutors</option>
-                <option value="covered">Covered</option>
-              </select>
-            </div>
-
-            {/* Pan hint + Layout toggle */}
-            <div className="flex items-center gap-2.5">
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#85A5B9]">
-                <Hand className="h-3 w-3" />
-                Drag board to pan
-              </span>
-              <div className="flex items-center gap-1 rounded-xl border border-[#B1D1E6] bg-[#F7FAFF] p-0.5">
+              {isPoolCollapsed && (
                 <button
                   type="button"
-                  onClick={() => setLayout('columns')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                    layout === 'columns'
-                      ? 'bg-[#056FEC] text-white shadow-xs'
-                      : 'text-[#597587] hover:text-[#1F2A55]'
-                  }`}
+                  onClick={() => setIsPoolCollapsed(false)}
+                  title="Expand Tutor Pool"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#056FEC]/40 bg-[#E6F3FA] px-2.5 py-1.5 text-xs font-bold text-[#043FAD] hover:bg-[#D5ECFA] hover:border-[#056FEC] transition shadow-2xs"
                 >
-                  <Columns3 className="h-3.5 w-3.5" />
-                  Columns
+                  <PanelLeftOpen className="h-3.5 w-3.5 text-[#056FEC]" />
+                  Tutor Pool ({tutors.length})
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setLayout('grid')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                    layout === 'grid'
-                      ? 'bg-[#056FEC] text-white shadow-xs'
-                      : 'text-[#597587] hover:text-[#1F2A55]'
-                  }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                  Grid
-                </button>
-              </div>
-            </div>
-          </div>
+              )}
 
-          {/* Cards container */}
-          <div
-            ref={boardScrollRef}
-            onPointerDown={handleBoardPointerDown}
-            onWheel={handleBoardWheel}
-            className={`flex-1 p-4 ${isPanning ? 'cursor-grabbing select-none' : 'cursor-grab'} ${
-              layout === 'columns'
-                ? 'flex items-start gap-4 overflow-x-auto overflow-y-hidden'
-                : 'grid grid-cols-1 gap-4 overflow-y-auto sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 auto-rows-max'
-            }`}
-          >
-            {filteredSchools.length === 0 ? (
-              <div className="flex w-full items-center justify-center py-16 text-sm text-slate-400">
-                No schools match the current filters.
-              </div>
-            ) : (
-              filteredSchools.map((school) => {
-                const sAsg = assignmentsBySchool.get(school.id) ?? [];
-                const sWarn = warningsBySchool.get(school.id) ?? [];
-                const isHi =
-                  highlightedSchoolId === school.id ||
-                  (globalSearch.trim().length > 1 &&
-                    school.name.toLowerCase().includes(globalSearch.trim().toLowerCase()));
-                return (
-                  <SchoolCard
-                    key={school.id}
-                    school={school}
-                    assignments={sAsg}
-                    tutorMap={tutorMap}
-                    warnings={sWarn}
-                    layout={layout}
-                    isHighlighted={isHi}
-                    highlightedTutorId={highlightedTutorId}
-                    globalSearch={globalSearch}
-                    onClickAssignment={(a) => setEditingAssignment(a)}
-                    onUpdateSchool={onUpdateSchool}
-                  />
-                );
-              })
+              {selectedSchool ? (
+                <div className="flex items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSchoolId(null)}
+                    className="font-semibold text-[#597587] hover:text-[#056FEC] transition"
+                  >
+                    Schools Overview
+                  </button>
+                  <span className="text-[#85A5B9]">/</span>
+                  <span className="font-bold text-[#1F2A55] truncate max-w-[240px] sm:max-w-md bidi-text">
+                    {selectedSchool.name}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#1F2A55] mr-1">
+                    <Building2 className="h-3.5 w-3.5 text-[#056FEC]" />
+                    Schools ({filteredSchools.length}/{schools.length})
+                  </span>
+                  <select
+                    value={langFilter}
+                    onChange={(e) => setLangFilter(e.target.value as 'ALL' | SchoolLanguage)}
+                    aria-label="Filter schools by language"
+                    className="rounded-lg border border-[#B1D1E6] bg-[#F7FAFF] px-2 py-1 text-xs font-semibold text-[#1F2A55] focus:border-[#056FEC] focus:outline-none"
+                  >
+                    <option value="ALL">All Languages</option>
+                    <option value="English">English</option>
+                    <option value="Arabic">Arabic</option>
+                  </select>
+                  <select
+                    value={sessionFilter}
+                    onChange={(e) => setSessionFilter(e.target.value as 'ALL' | SessionStatus)}
+                    aria-label="Filter schools by online or offline"
+                    className="rounded-lg border border-[#B1D1E6] bg-[#F7FAFF] px-2 py-1 text-xs font-semibold text-[#1F2A55] focus:border-[#056FEC] focus:outline-none"
+                  >
+                    <option value="ALL">Online & Offline</option>
+                    <option value="Offline">Offline</option>
+                    <option value="Online">Online</option>
+                  </select>
+                  <select
+                    value={coverageFilter}
+                    onChange={(e) => setCoverageFilter(e.target.value as 'ALL' | 'short' | 'covered')}
+                    aria-label="Filter schools by coverage"
+                    className="rounded-lg border border-[#B1D1E6] bg-[#F7FAFF] px-2 py-1 text-xs font-semibold text-[#1F2A55] focus:border-[#056FEC] focus:outline-none"
+                  >
+                    <option value="ALL">All Coverage</option>
+                    <option value="short">Short / Needs Tutors</option>
+                    <option value="covered">Covered</option>
+                  </select>
+                </>
+              )}
+            </div>
+
+            {!selectedSchool && (
+              <span className="hidden sm:inline text-[11px] font-medium text-[#85A5B9]">
+                Click any school card to manage tutors & details
+              </span>
             )}
           </div>
+
+          {/* Main Area: Either School Detailed View OR Schools Overview Grid */}
+          {selectedSchool ? (
+            <SchoolDetailView
+              key={selectedSchool.id}
+              school={selectedSchool}
+              assignments={assignmentsBySchool.get(selectedSchool.id) ?? []}
+              tutors={tutors}
+              tutorMap={tutorMap}
+              warnings={warningsBySchool.get(selectedSchool.id) ?? []}
+              highlightedTutorId={highlightedTutorId}
+              globalSearch={globalSearch}
+              hasPrev={selectedIndex > 0}
+              hasNext={selectedIndex >= 0 && selectedIndex < filteredSchools.length - 1}
+              onPrev={() => {
+                if (selectedIndex > 0) setSelectedSchoolId(filteredSchools[selectedIndex - 1].id);
+              }}
+              onNext={() => {
+                if (selectedIndex >= 0 && selectedIndex < filteredSchools.length - 1) {
+                  setSelectedSchoolId(filteredSchools[selectedIndex + 1].id);
+                }
+              }}
+              onBack={() => setSelectedSchoolId(null)}
+              onClickAssignment={(a) => setEditingAssignment(a)}
+              onQuickAssign={handleQuickAssign}
+              onUpdateSchool={onUpdateSchool}
+            />
+          ) : (
+            <div
+              className={`flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 grid grid-cols-1 gap-4 sm:grid-cols-2 ${
+                isPoolCollapsed ? 'lg:grid-cols-3 xl:grid-cols-4' : 'lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'
+              } auto-rows-max`}
+            >
+              {filteredSchools.length === 0 ? (
+                <div className="col-span-full flex w-full items-center justify-center py-16 text-sm text-[#85A5B9]">
+                  No schools match the current filters.
+                </div>
+              ) : (
+                filteredSchools.map((school) => {
+                  const sAsg = assignmentsBySchool.get(school.id) ?? [];
+                  const sWarn = warningsBySchool.get(school.id) ?? [];
+                  const isHi =
+                    highlightedSchoolId === school.id ||
+                    (globalSearch.trim().length > 1 &&
+                      school.name.toLowerCase().includes(globalSearch.trim().toLowerCase()));
+                  return (
+                    <SchoolCard
+                      key={school.id}
+                      school={school}
+                      assignments={sAsg}
+                      tutorMap={tutorMap}
+                      warnings={sWarn}
+                      isHighlighted={isHi}
+                      globalSearch={globalSearch}
+                      onSelectSchool={(id) => setSelectedSchoolId(id)}
+                    />
+                  );
+                })
+              )}
+            </div>
+          )}
         </section>
 
         {/* Right Drawer: Smart Warnings */}
@@ -458,16 +464,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
                   ? activeDrag.tutor.id
                   : activeDrag.tutor?.id ?? activeDrag.assignment.tutorId}
               </span>
-              {(activeDrag.type === 'pool-tutor' ? activeDrag.tutor : activeDrag.tutor) && (
-                <LanguageBadge
-                  language={
-                    activeDrag.type === 'pool-tutor'
-                      ? activeDrag.tutor.language
-                      : activeDrag.tutor!.language
-                  }
-                  compact
-                />
-              )}
+              {activeDrag.tutor && <LanguageBadge language={activeDrag.tutor.language} compact />}
             </div>
             <div className="truncate font-semibold text-[#1F2A55] mt-0.5 bidi-text">
               {activeDrag.type === 'pool-tutor'
@@ -497,15 +494,20 @@ export const BoardView: React.FC<BoardViewProps> = ({
         />
       )}
 
-      {/* Support Drop Popover/Modal */}
+      {/* New / Support / Overview Drop Assignment Modal */}
       {pendingSupport && pendingTutor && pendingSchool && (
         <AssignmentModal
-          title="Configure Support Assignment"
+          title={
+            pendingSupport.initialRole === 'Support'
+              ? 'Configure Support Assignment'
+              : 'Configure Tutor Assignment'
+          }
           tutor={pendingTutor}
           school={pendingSchool}
-          initialRole="Support"
+          initialRole={pendingSupport.initialRole}
           initialDates={pendingSupport.kind === 'move' ? pendingSupport.assignment.dates : []}
           initialNote={pendingSupport.kind === 'move' ? pendingSupport.assignment.note : ''}
+          initialGroupId={pendingSupport.kind === 'move' ? pendingSupport.assignment.groupId : undefined}
           isNew={pendingSupport.kind === 'new'}
           onSave={(data) => {
             if (pendingSupport.kind === 'new') {
@@ -518,8 +520,16 @@ export const BoardView: React.FC<BoardViewProps> = ({
                 groupId: data.groupId,
               });
             } else {
-              onMoveAssignment(pendingSupport.assignment.id, pendingSupport.targetSchoolId, data.role, data.dates);
-              if (data.note !== pendingSupport.assignment.note || data.groupId !== pendingSupport.assignment.groupId) {
+              onMoveAssignment(
+                pendingSupport.assignment.id,
+                pendingSupport.targetSchoolId,
+                data.role,
+                data.dates
+              );
+              if (
+                data.note !== pendingSupport.assignment.note ||
+                data.groupId !== pendingSupport.assignment.groupId
+              ) {
                 onUpdateAssignment(pendingSupport.assignment.id, {
                   note: data.note,
                   groupId: data.groupId,

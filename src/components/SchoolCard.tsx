@@ -1,18 +1,17 @@
-import React, { useState } from 'react';
-import { useDraggable, useDroppable } from '@dnd-kit/core';
+import React from 'react';
+import { useDroppable } from '@dnd-kit/core';
 import {
+  AlertCircle,
   AlertTriangle,
-  Calendar,
-  ExternalLink,
-  GraduationCap,
-  GripVertical,
+  CheckCircle2,
+  ChevronRight,
+  Globe,
   Layers,
   MapPin,
-  MessageSquare,
+  UserCheck,
   Users,
 } from 'lucide-react';
-import type { Assignment, BoardLayout, BoardWarning, School, Tutor } from '../types';
-import { formatAssignmentDates } from '../utils/warnings';
+import type { Assignment, BoardWarning, School, Tutor } from '../types';
 import { LanguageBadge, SessionBadge } from './Badges';
 
 interface SchoolCardProps {
@@ -20,397 +19,262 @@ interface SchoolCardProps {
   assignments: Assignment[];
   tutorMap: Map<string, Tutor>;
   warnings: BoardWarning[];
-  layout: BoardLayout;
   isHighlighted: boolean;
-  highlightedTutorId: string | null;
   globalSearch: string;
-  onClickAssignment: (assignment: Assignment) => void;
-  onUpdateSchool: (school: School) => void;
+  onSelectSchool: (schoolId: string) => void;
 }
-
-const DraggableAssignedChip: React.FC<{
-  assignment: Assignment;
-  tutor: Tutor | undefined;
-  hasWarning: boolean;
-  isHighlighted: boolean;
-  groupLabel?: string;
-  onClick: () => void;
-}> = ({ assignment, tutor, hasWarning, isHighlighted, groupLabel, onClick }) => {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `assignment:${assignment.id}`,
-    data: { type: 'assignment', assignment },
-  });
-
-  const isSupport = assignment.role === 'Support';
-
-  return (
-    <div
-      ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      data-no-pan="true"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      title="Drag to move school, or click to edit role / days / note"
-      className={`group flex items-start gap-1.5 rounded-xl px-2 py-1.5 text-xs cursor-grab active:cursor-grabbing transition select-none ${
-        isDragging ? 'opacity-40 scale-95' : 'hover:shadow-xs'
-      } ${
-        isSupport
-          ? 'border border-dashed border-[#FF7F1C] bg-[#FFF5EB] hover:bg-[#FFEAD6]'
-          : 'border border-[#ACE0FF] bg-white hover:border-[#056FEC] shadow-[0_1px_2px_rgba(5,111,236,0.05)]'
-      } ${isHighlighted ? 'ring-2 ring-[#FFD700] border-[#FF7F1C]' : ''}`}
-    >
-      <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#85A5B9] group-hover:text-[#056FEC]" />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-1">
-          <div className="flex items-center gap-1 min-w-0">
-            <span className="font-mono text-[10px] font-semibold text-[#597587] shrink-0">
-              {tutor?.id ?? assignment.tutorId}
-            </span>
-            {tutor && <LanguageBadge language={tutor.language} compact />}
-            {tutor?.status === 'out' && (
-              <span className="rounded bg-[#FFD1D1] px-1 text-[9px] font-bold text-[#AA1818]">OUT</span>
-            )}
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {assignment.needsReview && (
-              <span className="rounded bg-[#FCF9E5] border border-[#FFBB1C] px-1 py-0.5 text-[9px] font-bold text-[#B4810B]">
-                Review
-              </span>
-            )}
-            {hasWarning && <AlertTriangle className="h-3 w-3 text-[#FFBB1C]" />}
-          </div>
-        </div>
-
-        <div className="truncate font-semibold text-[#1F2A55] bidi-text mt-0.5" dir="auto">
-          {tutor?.name ?? assignment.tutorId}
-        </div>
-
-        <div className="mt-1 flex flex-wrap items-center gap-1">
-          <span
-            className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-              isSupport
-                ? 'bg-[#FFE5CC] text-[#C76316]'
-                : 'bg-[#E6F3FA] text-[#043FAD]'
-            }`}
-          >
-            {formatAssignmentDates(assignment)}
-          </span>
-          {groupLabel && (
-            <span className="rounded-md bg-[#E6EDF1] px-1.5 py-0.5 text-[10px] text-[#597587]">
-              {groupLabel}
-            </span>
-          )}
-        </div>
-
-        {assignment.note && (
-          <div className="mt-1 truncate text-[10px] text-[#597587] bidi-text" title={assignment.note}>
-            {assignment.note}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const DropZone: React.FC<{
-  schoolId: string;
-  role: 'Main' | 'Support';
-  children: React.ReactNode;
-  emptyText: string;
-  count: number;
-}> = ({ schoolId, role, children, emptyText, count }) => {
-  const { setNodeRef, isOver } = useDroppable({
-    id: `drop:${schoolId}:${role}`,
-    data: { type: 'school-zone', schoolId, role },
-  });
-
-  const isSupport = role === 'Support';
-
-  return (
-    <div
-      ref={setNodeRef}
-      className={`rounded-xl p-2 transition min-h-[74px] ${
-        isSupport
-          ? isOver
-            ? 'border-2 border-dashed border-[#FF7F1C] bg-[#FFF5EB]'
-            : 'border border-dashed border-[#B1D1E6] bg-[#F7FAFF]'
-          : isOver
-          ? 'border-2 border-[#056FEC] bg-[#E6F3FA]'
-          : 'border border-[#B1D1E6]/70 bg-[#F7FAFF]'
-      }`}
-    >
-      <div className="mb-1.5 flex items-center justify-between px-0.5">
-        <span
-          className={`text-[10px] font-bold uppercase tracking-wider ${
-            isSupport ? 'text-[#C76316]' : 'text-[#056FEC]'
-          }`}
-        >
-          {role} Tutors
-        </span>
-        <span className="text-[10px] font-bold text-[#85A5B9]">{count}</span>
-      </div>
-      <div className="space-y-1.5">
-        {count === 0 ? (
-          <div className="py-2 text-center text-[11px] text-[#85A5B9]">{emptyText}</div>
-        ) : (
-          children
-        )}
-      </div>
-    </div>
-  );
-};
 
 export const SchoolCard: React.FC<SchoolCardProps> = ({
   school,
   assignments,
   tutorMap,
   warnings,
-  layout,
   isHighlighted,
-  highlightedTutorId,
   globalSearch,
-  onClickAssignment,
-  onUpdateSchool,
+  onSelectSchool,
 }) => {
-  const [editingNeeded, setEditingNeeded] = useState(false);
-  const [neededDraft, setNeededDraft] = useState(String(school.neededTutors));
+  const { setNodeRef, isOver } = useDroppable({
+    id: `overview-drop:${school.id}`,
+    data: { type: 'school-overview', schoolId: school.id },
+  });
 
   const mainAssignments = assignments.filter((a) => a.role === 'Main');
   const supportAssignments = assignments.filter((a) => a.role === 'Support');
-  const assignedCount = mainAssignments.length;
+  const mainCount = mainAssignments.length;
+  const supportCount = supportAssignments.length;
+  const totalAssigned = assignments.length;
   const needed = school.neededTutors;
-  const isShort = needed > 0 ? assignedCount < needed : assignedCount === 0;
+  const isShort = needed > 0 ? mainCount < needed : mainCount === 0;
+  const isOverStaffed = needed > 0 && totalAssigned > needed && !isShort;
 
-  const warningAssignmentIds = new Set(warnings.flatMap((w) => w.assignmentIds ?? []));
+  const errorCount = warnings.filter((w) => w.severity === 'error').length;
+  const warnCount = warnings.filter((w) => w.severity === 'warning').length;
 
-  const commitNeeded = () => {
-    const num = Math.max(0, Number(neededDraft) || 0);
-    setEditingNeeded(false);
-    if (num !== school.neededTutors) {
-      onUpdateSchool({ ...school, neededTutors: num });
-    }
-  };
+  const coveragePct =
+    needed > 0 ? Math.min(100, Math.round((mainCount / needed) * 100)) : mainCount > 0 ? 100 : 0;
 
-  const getGroupLabel = (groupId?: string) => {
-    if (!groupId || !school.groups || school.groups.length <= 1) return undefined;
-    const g = school.groups.find((x) => x.id === groupId);
-    return g ? `${g.sessionStatus} ${g.grades}` : undefined;
-  };
+  const statusMeta =
+    errorCount > 0
+      ? {
+          label: mainCount === 0 ? 'Needs Attention' : `${errorCount} Error${errorCount > 1 ? 's' : ''}`,
+          pillClass: 'border-[#FFD1D1] bg-[#FFD1D1]/60 text-[#AA1818]',
+          barColor: 'bg-[#DE1F1F]',
+          topAccent: 'bg-[#DE1F1F]',
+          Icon: AlertCircle,
+        }
+      : isShort
+      ? {
+          label: `Short (${mainCount}/${needed})`,
+          pillClass: 'border-[#FFBB1C]/60 bg-[#FCF9E5] text-[#B4810B]',
+          barColor: 'bg-[#FF7F1C]',
+          topAccent: 'bg-[#FF7F1C]',
+          Icon: AlertTriangle,
+        }
+      : isOverStaffed
+      ? {
+          label: 'Over-staffed',
+          pillClass: 'border-[#ACE0FF] bg-[#E6F3FA] text-[#043FAD]',
+          barColor: 'bg-[#056FEC]',
+          topAccent: 'bg-[#056FEC]',
+          Icon: CheckCircle2,
+        }
+      : {
+          label: 'Covered',
+          pillClass: 'border-[#BCECCA] bg-[#BCECCA]/55 text-[#0A852D]',
+          barColor: 'bg-[#0EAA3A]',
+          topAccent: 'bg-[#0EAA3A]',
+          Icon: CheckCircle2,
+        };
+
+  const StatusIcon = statusMeta.Icon;
 
   const searchLower = globalSearch.trim().toLowerCase();
+  const matchedTutorNames =
+    searchLower.length > 1
+      ? assignments
+          .map((a) => tutorMap.get(a.tutorId))
+          .filter((t): t is Tutor => Boolean(t && `${t.id} ${t.name}`.toLowerCase().includes(searchLower)))
+          .map((t) => t.name)
+      : [];
 
   return (
     <div
+      ref={setNodeRef}
       id={`school-card-${school.id}`}
-      className={`flex flex-col rounded-2xl border bg-white shadow-[0_2px_8px_rgba(31,42,85,0.04)] transition ${
-        layout === 'columns' ? 'w-[320px] shrink-0 max-h-full' : 'w-full'
-      } ${
-        isHighlighted
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelectSchool(school.id)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelectSchool(school.id);
+        }
+      }}
+      className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-white text-left transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#056FEC] ${
+        isOver
+          ? 'border-2 border-dashed border-[#056FEC] bg-[#E6F3FA]/50 ring-2 ring-[#5CC9FF] shadow-lg'
+          : isHighlighted
           ? 'border-[#056FEC] ring-2 ring-[#5CC9FF] shadow-md'
-          : warnings.some((w) => w.severity === 'error')
-          ? 'border-[#DE1F1F]/60'
-          : 'border-[#B1D1E6]/90'
+          : 'border-[#B1D1E6]/85 shadow-[0_2px_10px_rgba(31,42,85,0.04)] hover:-translate-y-0.5 hover:border-[#056FEC] hover:shadow-[0_10px_24px_rgba(5,111,236,0.11)]'
       }`}
     >
-      {/* Card Header */}
-      <div className="border-b border-[#E6EDF1] p-3 space-y-2">
-        <div className="flex items-start justify-between gap-2">
+      {/* Subtle top status indicator bar */}
+      <div className={`h-1 w-full ${statusMeta.topAccent} opacity-85`} />
+
+      <div className="flex flex-1 flex-col p-4 space-y-3.5">
+        {/* Header: School name + Status indicator */}
+        <div className="flex items-start justify-between gap-2.5">
           <div className="min-w-0 flex-1">
-            <h3 className="font-bold text-sm text-[#1F2A55] leading-snug bidi-text" dir="auto">
+            <div className="flex items-center gap-1.5 mb-1">
+              <span className="font-mono text-[10px] font-semibold text-[#85A5B9]">{school.id}</span>
+              <span
+                className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                  school.status === 'Covered'
+                    ? 'bg-[#BCECCA]/40 text-[#0A852D]'
+                    : 'bg-[#E6EDF1] text-[#597587]'
+                }`}
+              >
+                {school.status}
+              </span>
+            </div>
+            <h3
+              className="line-clamp-2 text-[15px] font-bold leading-snug text-[#1F2A55] group-hover:text-[#043FAD] transition-colors bidi-text"
+              dir="auto"
+              title={school.name}
+            >
               {school.name}
             </h3>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <LanguageBadge language={school.language} compact />
-              <SessionBadge status={school.sessionStatus} compact />
-              {school.groups && school.groups.length > 1 && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-md bg-[#E6F3FA] px-1.5 py-0.5 text-[10px] font-semibold text-[#043FAD] border border-[#ACE0FF]"
-                  title={school.groups.map((g) => `${g.sessionStatus} ${g.grades} (${g.neededTutors})`).join(' | ')}
-                >
-                  <Layers className="h-2.5 w-2.5" />
-                  {school.groups.length} groups
-                </span>
-              )}
+          </div>
+
+          <span
+            className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${statusMeta.pillClass}`}
+          >
+            <StatusIcon className="h-3 w-3 shrink-0" />
+            {statusMeta.label}
+          </span>
+        </div>
+
+        {/* Badges row: Language + Online/Offline + Groups */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <LanguageBadge language={school.language} />
+          <SessionBadge status={school.sessionStatus} />
+          {school.groups && school.groups.length > 1 && (
+            <span className="inline-flex items-center gap-1 rounded-md border border-[#ACE0FF] bg-[#E6F3FA] px-2 py-0.5 text-[11px] font-semibold text-[#043FAD]">
+              <Layers className="h-3 w-3" />
+              {school.groups.length} groups
+            </span>
+          )}
+        </div>
+
+        {/* Key Info Grid */}
+        <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#E6EDF1] bg-[#F7FAFF] p-2.5 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white border border-[#E6EDF1] text-[#056FEC]">
+              <MapPin className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10px] font-medium text-[#85A5B9]">Location</div>
+              <div className="truncate font-semibold text-[#1F2A55] bidi-text" title={school.government || '—'}>
+                {school.government || '—'}
+              </div>
             </div>
           </div>
 
-          {/* Needed / Assigned progress indicator */}
-          {editingNeeded ? (
-            <input
-              type="number"
-              min={0}
-              autoFocus
-              value={neededDraft}
-              onChange={(e) => setNeededDraft(e.target.value)}
-              onBlur={commitNeeded}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') commitNeeded();
-                if (e.key === 'Escape') setEditingNeeded(false);
-              }}
-              className="w-14 rounded-lg border border-[#056FEC] px-1.5 py-0.5 text-xs font-bold text-center text-[#1F2A55]"
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white border border-[#E6EDF1] text-[#056FEC]">
+              <Users className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10px] font-medium text-[#85A5B9]">Students</div>
+              <div className="truncate font-semibold text-[#1F2A55]">
+                {school.numStudents > 0 ? school.numStudents.toLocaleString() : '—'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white border border-[#E6EDF1] text-[#056FEC]">
+              <UserCheck className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10px] font-medium text-[#85A5B9]">Assigned Tutors</div>
+              <div className="truncate font-semibold text-[#1F2A55]">
+                {totalAssigned} {totalAssigned === 1 ? 'tutor' : 'tutors'}
+                {supportCount > 0 ? ` (${mainCount}M · ${supportCount}S)` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white border border-[#E6EDF1] text-[#056FEC]">
+              <Globe className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10px] font-medium text-[#85A5B9]">Language</div>
+              <div className="truncate font-semibold text-[#1F2A55]">{school.language}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Assignment Progress */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-[#597587]">Main Tutor Coverage</span>
+            <span className="font-bold text-[#1F2A55]">
+              {mainCount} / {needed} Main
+              {supportCount > 0 && <span className="text-[#C76316]"> + {supportCount} Support</span>}
+            </span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E6EDF1]">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${statusMeta.barColor}`}
+              style={{ width: `${coveragePct}%` }}
             />
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setNeededDraft(String(school.neededTutors));
-                setEditingNeeded(true);
-              }}
-              title="Click to edit needed tutors"
-              className={`shrink-0 rounded-xl px-2 py-1 text-[11px] font-bold border transition ${
-                isShort
-                  ? 'bg-[#FFD1D1]/50 text-[#AA1818] border-[#FFD1D1] hover:bg-[#FFD1D1]/80'
-                  : 'bg-[#BCECCA]/50 text-[#0A852D] border-[#BCECCA] hover:bg-[#BCECCA]/80'
-              }`}
-            >
-              {assignedCount}/{needed} Main
-            </button>
-          )}
+          </div>
         </div>
 
-        {/* Metadata strip */}
-        <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-[#597587]">
-          {school.government && (
-            <div className="flex items-center gap-1 truncate">
-              <MapPin className="h-3 w-3 shrink-0 text-[#85A5B9]" />
-              <span className="truncate bidi-text">{school.government}</span>
-            </div>
-          )}
-          {school.startDate && (
-            <div className="flex items-center gap-1 truncate">
-              <Calendar className="h-3 w-3 shrink-0 text-[#85A5B9]" />
-              <span>{school.startDate}</span>
-            </div>
-          )}
-          {school.numStudents > 0 && (
-            <div className="flex items-center gap-1 truncate">
-              <Users className="h-3 w-3 shrink-0 text-[#85A5B9]" />
-              <span>{school.numStudents} students</span>
-            </div>
-          )}
-          {school.grades && (
-            <div className="flex items-center gap-1 truncate">
-              <GraduationCap className="h-3 w-3 shrink-0 text-[#85A5B9]" />
-              <span className="truncate" title={school.grades}>
-                {school.grades}
-              </span>
-            </div>
-          )}
-        </div>
+        {/* Matching tutor search pill if global search matched an assigned tutor */}
+        {matchedTutorNames.length > 0 && (
+          <div className="rounded-lg border border-[#FFD700] bg-[#FFFCEB] px-2.5 py-1 text-[11px] font-semibold text-[#946800] truncate">
+            Matches tutor: {matchedTutorNames.join(', ')}
+          </div>
+        )}
 
-        {/* Multi-group breakdown */}
-        {school.groups && school.groups.length > 1 && (
-          <div className="flex flex-wrap gap-1">
-            {school.groups.map((g) => (
+        {/* Drop hint overlay banner when dragging over overview card */}
+        {isOver && (
+          <div className="rounded-xl border border-dashed border-[#056FEC] bg-[#E6F3FA] px-2.5 py-1.5 text-center text-[11px] font-bold text-[#043FAD]">
+            Drop tutor to assign to {school.name}
+          </div>
+        )}
+
+        {/* Card Footer */}
+        <div className="mt-auto flex items-center justify-between border-t border-[#E6EDF1] pt-2.5 text-[11px]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {warnings.length > 0 ? (
               <span
-                key={g.id}
-                className="rounded-md bg-[#E6EDF1] px-1.5 py-0.5 text-[10px] font-medium text-[#597587]"
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ${
+                  errorCount > 0
+                    ? 'bg-[#FFD1D1]/60 text-[#AA1818]'
+                    : warnCount > 0
+                    ? 'bg-[#FCF9E5] text-[#B4810B]'
+                    : 'bg-[#E6F3FA] text-[#043FAD]'
+                }`}
               >
-                {g.sessionStatus} {g.grades}: {g.neededTutors}
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                {warnings.length} {warnings.length === 1 ? 'warning' : 'warnings'}
               </span>
-            ))}
+            ) : (
+              <span className="text-[#85A5B9] truncate">
+                {school.startDate ? `Starts ${school.startDate}` : school.grades || 'Ready'}
+              </span>
+            )}
           </div>
-        )}
 
-        {/* Warnings + PM comments + URL */}
-        {(warnings.length > 0 || school.pmComments || school.locationUrl.startsWith('http')) && (
-          <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
-            <div className="flex flex-wrap gap-1">
-              {warnings.map((w) => (
-                <span
-                  key={w.id}
-                  title={w.message}
-                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                    w.severity === 'error'
-                      ? 'bg-[#FFD1D1]/70 text-[#AA1818]'
-                      : w.severity === 'warning'
-                      ? 'bg-[#FCF9E5] text-[#B4810B] border border-[#FFBB1C]/50'
-                      : 'bg-[#E6F3FA] text-[#043FAD]'
-                  }`}
-                >
-                  <AlertTriangle className="h-2.5 w-2.5" />
-                  {w.title}
-                </span>
-              ))}
-            </div>
-            <div className="flex items-center gap-1.5">
-              {school.pmComments && (
-                <span title={school.pmComments} className="text-[#85A5B9] hover:text-[#1F2A55] cursor-help">
-                  <MessageSquare className="h-3.5 w-3.5" />
-                </span>
-              )}
-              {school.locationUrl.startsWith('http') && (
-                <a
-                  href={school.locationUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="Open school map location"
-                  className="text-[#056FEC] hover:text-[#043FAD]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Drop zones: Main + Support */}
-      <div className="flex-1 space-y-2 p-2.5 overflow-y-auto">
-        <DropZone
-          schoolId={school.id}
-          role="Main"
-          count={mainAssignments.length}
-          emptyText="Drop tutor here for Main (all week)"
-        >
-          {mainAssignments.map((a) => {
-            const t = tutorMap.get(a.tutorId);
-            const isHi =
-              highlightedTutorId === a.tutorId ||
-              (searchLower.length > 1 &&
-                Boolean(t && `${t.id} ${t.name}`.toLowerCase().includes(searchLower)));
-            return (
-              <DraggableAssignedChip
-                key={a.id}
-                assignment={a}
-                tutor={t}
-                hasWarning={warningAssignmentIds.has(a.id)}
-                isHighlighted={isHi}
-                groupLabel={getGroupLabel(a.groupId)}
-                onClick={() => onClickAssignment(a)}
-              />
-            );
-          })}
-        </DropZone>
-
-        <DropZone
-          schoolId={school.id}
-          role="Support"
-          count={supportAssignments.length}
-          emptyText="Drop tutor here for Support (pick days)"
-        >
-          {supportAssignments.map((a) => {
-            const t = tutorMap.get(a.tutorId);
-            const isHi =
-              highlightedTutorId === a.tutorId ||
-              (searchLower.length > 1 &&
-                Boolean(t && `${t.id} ${t.name}`.toLowerCase().includes(searchLower)));
-            return (
-              <DraggableAssignedChip
-                key={a.id}
-                assignment={a}
-                tutor={t}
-                hasWarning={warningAssignmentIds.has(a.id)}
-                isHighlighted={isHi}
-                groupLabel={getGroupLabel(a.groupId)}
-                onClick={() => onClickAssignment(a)}
-              />
-            );
-          })}
-        </DropZone>
+          <span className="inline-flex items-center gap-0.5 font-bold text-[#056FEC] group-hover:translate-x-0.5 transition-transform shrink-0">
+            View details
+            <ChevronRight className="h-3.5 w-3.5" />
+          </span>
+        </div>
       </div>
     </div>
   );

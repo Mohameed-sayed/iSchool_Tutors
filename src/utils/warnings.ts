@@ -199,24 +199,11 @@ export function computeWarnings(
     }
   }
 
-  // 2. Assignment-level checks: language mismatch, needs review
+  // 2. Assignment-level checks: needs review
   for (const a of assignments) {
     const tutor = tutorMap.get(a.tutorId);
     const school = schoolMap.get(a.schoolId);
     if (!tutor || !school) continue;
-
-    if (isLanguageMismatch(tutor.language, school.language)) {
-      warnings.push({
-        id: `lang-${a.id}`,
-        type: 'language_mismatch',
-        severity: 'warning',
-        title: 'Language mismatch',
-        message: `${tutor.name} (${tutor.language}) assigned to ${school.name} (${school.language}).`,
-        tutorId: tutor.id,
-        schoolId: school.id,
-        assignmentIds: [a.id],
-      });
-    }
 
     if (a.needsReview) {
       warnings.push({

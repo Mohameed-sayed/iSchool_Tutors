@@ -76,7 +76,6 @@ export interface BoardState {
 export type WarningSeverity = 'error' | 'warning' | 'info';
 export type WarningType =
   | 'double_booked'
-  | 'language_mismatch'
   | 'under_staffed'
   | 'over_staffed'
   | 'out_tutor_assigned'
