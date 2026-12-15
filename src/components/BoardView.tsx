@@ -410,8 +410,10 @@ export const BoardView: React.FC<BoardViewProps> = ({
             />
           ) : (
             <div
-              className={`flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 grid grid-cols-1 gap-4 sm:grid-cols-2 ${
-                isPoolCollapsed ? 'lg:grid-cols-3 xl:grid-cols-4' : 'lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'
+              className={`flex-1 overflow-y-auto overflow-x-hidden p-4 grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+                isPoolCollapsed
+                  ? 'lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+                  : 'lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'
               } auto-rows-max`}
             >
               {filteredSchools.length === 0 ? (

@@ -52,7 +52,7 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('board');
   const [globalSearch, setGlobalSearch] = useState('');
-  const [showWarnings, setShowWarnings] = useState(true);
+  const [showWarnings, setShowWarnings] = useState(false);
   const [importPreview, setImportPreview] = useState<ImportPreviewData | null>(null);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
