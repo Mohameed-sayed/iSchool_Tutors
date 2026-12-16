@@ -741,7 +741,7 @@ export function candidatesToAssignments(candidates: ParsedAssignmentCandidate[])
       schoolId: c.schoolId,
       groupId: c.groupId,
       role: c.role,
-      dates: c.role === 'Main' ? [] : c.dates,
+      dates: c.dates,
       note: c.note,
       needsReview: c.needsReview,
       rawSourceText: c.rawText,
@@ -764,6 +764,9 @@ export function exportBoardToExcel(tutors: Tutor[], schools: School[], assignmen
       if (a.role === 'Support') {
         const days = a.dates.length > 0 ? a.dates.join(', ') : 'TBD';
         return `${base} (Support: ${days}${a.note ? ` - ${a.note}` : ''})`;
+      }
+      if (a.dates.length > 0) {
+        return `${base} (Main: ${a.dates.join(', ')}${a.note ? ` - ${a.note}` : ''})`;
       }
       return base;
     };

@@ -4,6 +4,12 @@ import type { Assignment, AssignmentRole, School, Tutor } from '../types';
 import { WEEKDAYS } from '../types';
 import { LanguageBadge } from './Badges';
 
+interface OtherAssignmentSummary {
+  schoolName: string;
+  role: AssignmentRole;
+  datesLabel: string;
+}
+
 interface AssignmentModalProps {
   title: string;
   tutor: Tutor;
@@ -14,6 +20,7 @@ interface AssignmentModalProps {
   initialGroupId?: string;
   initialNeedsReview?: boolean;
   isNew?: boolean;
+  otherAssignments?: OtherAssignmentSummary[];
   onSave: (data: {
     role: AssignmentRole;
     dates: string[];
@@ -35,34 +42,66 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
   initialGroupId,
   initialNeedsReview,
   isNew = false,
+  otherAssignments = [],
   onSave,
   onDelete,
   onCancel,
 }) => {
   const [role, setRole] = useState<AssignmentRole>(initialRole);
+  const [scheduleMode, setScheduleMode] = useState<'all_week' | 'specific'>(
+    initialRole === 'Support' || initialDates.length > 0 ? 'specific' : 'all_week'
+  );
   const [dates, setDates] = useState<string[]>(initialDates);
   const [note, setNote] = useState(initialNote);
   const [groupId, setGroupId] = useState<string>(initialGroupId ?? school.groups?.[0]?.id ?? '');
   const [needsReview] = useState(Boolean(initialNeedsReview));
   const [dateInput, setDateInput] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const handleRoleChange = (nextRole: AssignmentRole) => {
+    setRole(nextRole);
+    setValidationError(null);
+    if (nextRole === 'Support') {
+      setScheduleMode('specific');
+    } else if (dates.length === 0 && !dateInput) {
+      setScheduleMode('all_week');
+    }
+  };
 
   const toggleWeekday = (wd: string) => {
+    setValidationError(null);
     setDates((prev) => (prev.includes(wd) ? prev.filter((d) => d !== wd) : [...prev, wd]));
   };
 
-  const addSpecificDate = () => {
-    if (!dateInput) return;
-    if (!dates.includes(dateInput)) {
-      setDates((prev) => [...prev, dateInput]);
+  const addSpecificDate = (value = dateInput) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    setValidationError(null);
+    if (!dates.includes(trimmed)) {
+      setDates((prev) => [...prev, trimmed]);
     }
-    setDateInput('');
+    if (value === dateInput) {
+      setDateInput('');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const isSpecific = role === 'Support' || scheduleMode === 'specific';
+    const finalDates = isSpecific
+      ? dateInput && !dates.includes(dateInput)
+        ? [...dates, dateInput]
+        : dates
+      : [];
+
+    if (role === 'Main' && scheduleMode === 'specific' && finalDates.length === 0) {
+      setValidationError('Select at least one weekday or specific date, or switch to All week.');
+      return;
+    }
+
     onSave({
       role,
-      dates: role === 'Main' ? [] : dates,
+      dates: finalDates,
       note: note.trim(),
       groupId: groupId || undefined,
       needsReview: false,
@@ -102,6 +141,26 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
             </div>
           </div>
 
+          {otherAssignments.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 space-y-1">
+              <div className="text-[11px] font-bold text-slate-600">Other school assignments for this tutor:</div>
+              <div className="flex flex-wrap gap-1">
+                {otherAssignments.map((o, idx) => (
+                  <span
+                    key={`${o.schoolName}-${idx}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-[#1F2A55]"
+                  >
+                    <span className="truncate max-w-[140px] bidi-text">{o.schoolName}</span>
+                    <span className="text-slate-400">·</span>
+                    <span className="text-[#043FAD]">
+                      {o.role} ({o.datesLabel})
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {needsReview && (
             <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 font-medium">
               Flagged during Excel import. Saving will mark this assignment as reviewed.
@@ -114,28 +173,65 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setRole('Main')}
+                onClick={() => handleRoleChange('Main')}
                 className={`rounded-xl border px-3 py-2 font-bold transition ${
                   role === 'Main'
                     ? 'border-[#056FEC] bg-blue-50 text-[#043FAD] ring-1 ring-[#056FEC]'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                Main (All week)
+                Main Tutor
               </button>
               <button
                 type="button"
-                onClick={() => setRole('Support')}
+                onClick={() => handleRoleChange('Support')}
                 className={`rounded-xl border border-dashed px-3 py-2 font-bold transition ${
                   role === 'Support'
                     ? 'border-[#056FEC] bg-slate-100 text-[#1F2A55] ring-1 ring-[#056FEC]'
                     : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                Support (Pick days)
+                Support Tutor
               </button>
             </div>
           </div>
+
+          {/* Schedule mode for Main tutor */}
+          {role === 'Main' && (
+            <div>
+              <label className="block font-bold text-[#1F2A55] mb-1.5">Main Schedule</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScheduleMode('all_week');
+                    setValidationError(null);
+                  }}
+                  className={`rounded-xl border px-3 py-2 font-semibold transition ${
+                    scheduleMode === 'all_week'
+                      ? 'border-[#056FEC] bg-blue-50 text-[#043FAD] ring-1 ring-[#056FEC]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  All week
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScheduleMode('specific');
+                    setValidationError(null);
+                  }}
+                  className={`rounded-xl border px-3 py-2 font-semibold transition ${
+                    scheduleMode === 'specific'
+                      ? 'border-[#056FEC] bg-blue-50 text-[#043FAD] ring-1 ring-[#056FEC]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Specific days / dates
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Sub-group selector if school has multiple groups */}
           {school.groups && school.groups.length > 1 && (
@@ -155,12 +251,23 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
             </div>
           )}
 
-          {/* Support Days/Dates Picker */}
-          {role === 'Support' && (
+          {/* Days/Dates Picker (for Support or Specific-date Main) */}
+          {(role === 'Support' || scheduleMode === 'specific') && (
             <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <div className="flex items-center gap-1.5 font-bold text-[#1F2A55]">
-                <Calendar className="h-3.5 w-3.5 text-[#056FEC]" />
-                Select Support Weekdays or Specific Dates
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-bold text-[#1F2A55]">
+                  <Calendar className="h-3.5 w-3.5 text-[#056FEC]" />
+                  Select Weekdays or Specific Dates
+                </div>
+                {school.startDate && !dates.includes(school.startDate) && (
+                  <button
+                    type="button"
+                    onClick={() => addSpecificDate(school.startDate)}
+                    className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#043FAD] hover:bg-blue-100"
+                  >
+                    + Start date ({school.startDate})
+                  </button>
+                )}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {WEEKDAYS.map((wd) => {
@@ -186,12 +293,15 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                 <input
                   type="date"
                   value={dateInput}
-                  onChange={(e) => setDateInput(e.target.value)}
+                  onChange={(e) => {
+                    setDateInput(e.target.value);
+                    setValidationError(null);
+                  }}
                   className="flex-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-[#1F2A55]"
                 />
                 <button
                   type="button"
-                  onClick={addSpecificDate}
+                  onClick={() => addSpecificDate()}
                   className="rounded-xl bg-[#056FEC] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#043FAD]"
                 >
                   Add Date
@@ -219,6 +329,12 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                     ))}
                 </div>
               )}
+
+              {validationError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
+                  {validationError}
+                </div>
+              )}
             </div>
           )}
 
@@ -229,7 +345,11 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder={role === 'Support' ? 'e.g. Support this Wed, Thurs (23,24)' : 'Optional note...'}
+              placeholder={
+                role === 'Support' || scheduleMode === 'specific'
+                  ? 'e.g. One-day school or Wed, Thurs (23,24)'
+                  : 'Optional note...'
+              }
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#1F2A55] focus:border-[#056FEC] focus:outline-none bidi-text"
             />
           </div>

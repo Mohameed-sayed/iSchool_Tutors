@@ -142,7 +142,7 @@ export function useBoardStore(initialSeed: BoardState) {
             ...a,
             schoolId: targetSchoolId,
             role: nextRole,
-            dates: dates ?? (nextRole === 'Main' ? [] : a.dates),
+            dates: dates ?? a.dates,
           };
         }),
       }));

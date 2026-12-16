@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Search, Trash2, Users } from 'lucide-react';
 import type { Assignment, School, Tutor, TutorLanguage, TutorStatus } from '../types';
+import { formatAssignmentDates } from '../utils/warnings';
 
 interface TutorsTableViewProps {
   tutors: Tutor[];
@@ -340,7 +341,7 @@ export const TutorsTableView: React.FC<TutorsTableViewProps> = ({
                                 : 'bg-indigo-50 text-indigo-800'
                             }`}
                           >
-                            {schoolMap.get(a.schoolId)?.name ?? a.schoolId} ({a.role})
+                            {schoolMap.get(a.schoolId)?.name ?? a.schoolId} ({a.role} · {formatAssignmentDates(a)})
                           </span>
                         ))}
                       </div>

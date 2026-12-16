@@ -575,7 +575,7 @@ export const SchoolDetailView: React.FC<SchoolDetailViewProps> = ({
           role="Main"
           count={mainAssignments.length}
           needed={school.neededTutors}
-          emptyText="Drag a tutor from the Tutor Pool or click Assign Main (All week)"
+          emptyText="Drag a tutor from the Tutor Pool or click Assign Main (All week or specific dates)"
           onOpenQuickAssign={() => {
             setTutorQuery('');
             setQuickAssignRole('Main');

@@ -173,7 +173,7 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview,
                   <th className="py-2 pr-3">Raw Excel Cell</th>
                   <th className="py-2 pr-3">Matched Tutor</th>
                   <th className="py-2 pr-3">Role</th>
-                  <th className="py-2 pr-3">Support Days / Dates & Note</th>
+                  <th className="py-2 pr-3">Days / Dates & Note</th>
                   <th className="py-2 text-right">Status</th>
                 </tr>
               </thead>
@@ -248,76 +248,71 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview,
                     </td>
 
                     <td className="py-2.5 pr-3 align-top min-w-[240px]">
-                      {c.role === 'Support' ? (
-                        <div className="space-y-1.5">
-                          <div className="flex flex-wrap gap-1">
-                            {WEEKDAYS.map((wd) => {
-                              const active = c.dates.includes(wd);
-                              return (
-                                <button
-                                  key={wd}
-                                  type="button"
-                                  onClick={() => toggleWeekday(c, wd)}
-                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold border ${
-                                    active
-                                      ? 'bg-violet-600 text-white border-violet-600'
-                                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                                  }`}
-                                >
-                                  {wd}
-                                </button>
-                              );
-                            })}
+                      <div className="space-y-1.5">
+                        {c.role === 'Main' && c.dates.length === 0 && (
+                          <div className="text-[10px] font-semibold text-blue-700">
+                            All week (or pick specific days/dates below)
                           </div>
-                          <div className="flex flex-wrap items-center gap-1">
-                            {c.dates
-                              .filter((d) => !WEEKDAYS.includes(d as (typeof WEEKDAYS)[number]))
-                              .map((d) => (
-                                <span
-                                  key={d}
-                                  className="inline-flex items-center gap-1 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-800"
-                                >
-                                  {d}
-                                  <button
-                                    type="button"
-                                    onClick={() => removeDateToken(c, d)}
-                                    className="text-violet-600 hover:text-violet-900"
-                                  >
-                                    ×
-                                  </button>
-                                </span>
-                              ))}
-                            <input
-                              type="date"
-                              value={dateInputs[c.id] ?? ''}
-                              onChange={(e) => setDateInputs((p) => ({ ...p, [c.id]: e.target.value }))}
-                              className="rounded border border-slate-300 px-1.5 py-0.5 text-[10px]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => addSpecificDate(c)}
-                              className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium hover:bg-slate-300"
-                            >
-                              +Date
-                            </button>
-                          </div>
-                          <input
-                            type="text"
-                            value={c.note}
-                            onChange={(e) => updateCandidate(c.id, { note: e.target.value })}
-                            placeholder="Support note..."
-                            className="w-full rounded border border-slate-200 px-2 py-1 text-[11px]"
-                          />
+                        )}
+                        <div className="flex flex-wrap gap-1">
+                          {WEEKDAYS.map((wd) => {
+                            const active = c.dates.includes(wd);
+                            return (
+                              <button
+                                key={wd}
+                                type="button"
+                                onClick={() => toggleWeekday(c, wd)}
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold border ${
+                                  active
+                                    ? 'bg-violet-600 text-white border-violet-600'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                                }`}
+                              >
+                                {wd}
+                              </button>
+                            );
+                          })}
                         </div>
-                      ) : (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {c.dates
+                            .filter((d) => !WEEKDAYS.includes(d as (typeof WEEKDAYS)[number]))
+                            .map((d) => (
+                              <span
+                                key={d}
+                                className="inline-flex items-center gap-1 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-800"
+                              >
+                                {d}
+                                <button
+                                  type="button"
+                                  onClick={() => removeDateToken(c, d)}
+                                  className="text-violet-600 hover:text-violet-900"
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            ))}
+                          <input
+                            type="date"
+                            value={dateInputs[c.id] ?? ''}
+                            onChange={(e) => setDateInputs((p) => ({ ...p, [c.id]: e.target.value }))}
+                            className="rounded border border-slate-300 px-1.5 py-0.5 text-[10px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => addSpecificDate(c)}
+                            className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium hover:bg-slate-300"
+                          >
+                            +Date
+                          </button>
+                        </div>
                         <input
                           type="text"
                           value={c.note}
                           onChange={(e) => updateCandidate(c.id, { note: e.target.value })}
-                          placeholder="All week (Main)"
-                          className="w-full rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600"
+                          placeholder={c.role === 'Main' ? 'Optional note (All week if no dates)...' : 'Support note...'}
+                          className="w-full rounded border border-slate-200 px-2 py-1 text-[11px]"
                         />
-                      )}
+                      </div>
                     </td>
 
                     <td className="py-2.5 text-right align-top whitespace-nowrap">

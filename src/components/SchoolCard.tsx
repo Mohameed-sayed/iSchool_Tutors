@@ -36,7 +36,9 @@ export const SchoolCard: React.FC<SchoolCardProps> = ({
     data: { type: 'school-overview', schoolId: school.id },
   });
 
-  const mainCount = assignments.filter((a) => a.role === 'Main').length;
+  const mainAssignments = assignments.filter((a) => a.role === 'Main');
+  const mainCount = mainAssignments.length;
+  const specificMainDates = mainAssignments.flatMap((a) => a.dates);
   const supportCount = assignments.filter((a) => a.role === 'Support').length;
   const totalAssigned = assignments.length;
   const needed = school.neededTutors;
@@ -156,8 +158,11 @@ export const SchoolCard: React.FC<SchoolCardProps> = ({
           </div>
 
           <div className="flex items-center justify-between text-[10px]">
-            <span className="font-semibold text-slate-500">
+            <span className="font-semibold text-slate-500 truncate pr-2">
               {mainCount}/{needed} Main
+              {specificMainDates.length > 0 && (
+                <span className="text-[#043FAD]"> ({specificMainDates.slice(0, 2).join(', ')}{specificMainDates.length > 2 ? '…' : ''})</span>
+              )}
               {supportCount > 0 && <span className="text-slate-600"> · +{supportCount} Supp</span>}
             </span>
             <span className="inline-flex items-center gap-0.5 font-semibold text-slate-500 group-hover:text-[#056FEC] group-hover:translate-x-0.5 transition-all">

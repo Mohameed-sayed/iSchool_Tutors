@@ -26,6 +26,7 @@ import { SchoolCard } from './SchoolCard';
 import { SchoolDetailView } from './SchoolDetailView';
 import { TutorPool } from './TutorPool';
 import { WarningsPanel } from './WarningsPanel';
+import { formatAssignmentDates } from '../utils/warnings';
 
 interface BoardViewProps {
   tutors: Tutor[];
@@ -211,30 +212,16 @@ export const BoardView: React.FC<BoardViewProps> = ({
       const { schoolId, role } = dropData;
 
       if (dragData.type === 'pool-tutor') {
-        if (role === 'Main') {
-          onAddAssignment({
-            tutorId: dragData.tutorId,
-            schoolId,
-            role: 'Main',
-            dates: [],
-            note: '',
-          });
-        } else {
-          setPendingSupport({ kind: 'new', tutorId: dragData.tutorId, schoolId, initialRole: 'Support' });
-        }
+        setPendingSupport({ kind: 'new', tutorId: dragData.tutorId, schoolId, initialRole: role });
       } else if (dragData.type === 'assignment') {
         const asg = dragData.assignment;
         if (asg.schoolId === schoolId && asg.role === role) return;
-        if (role === 'Main') {
-          onMoveAssignment(asg.id, schoolId, 'Main', []);
-        } else {
-          setPendingSupport({
-            kind: 'move',
-            assignment: asg,
-            targetSchoolId: schoolId,
-            initialRole: 'Support',
-          });
-        }
+        setPendingSupport({
+          kind: 'move',
+          assignment: asg,
+          targetSchoolId: schoolId,
+          initialRole: role,
+        });
       }
     }
   };
@@ -256,23 +243,22 @@ export const BoardView: React.FC<BoardViewProps> = ({
 
   const handleQuickAssign = (tutor: Tutor, role: AssignmentRole) => {
     if (!selectedSchool) return;
-    if (role === 'Main') {
-      onAddAssignment({
-        tutorId: tutor.id,
-        schoolId: selectedSchool.id,
-        role: 'Main',
-        dates: [],
-        note: '',
-      });
-    } else {
-      setPendingSupport({
-        kind: 'new',
-        tutorId: tutor.id,
-        schoolId: selectedSchool.id,
-        initialRole: 'Support',
-      });
-    }
+    setPendingSupport({
+      kind: 'new',
+      tutorId: tutor.id,
+      schoolId: selectedSchool.id,
+      initialRole: role,
+    });
   };
+
+  const getOtherAssignmentsForTutor = (tutorId: string, excludeAssignmentId?: string) =>
+    assignments
+      .filter((a) => a.tutorId === tutorId && a.id !== excludeAssignmentId)
+      .map((a) => ({
+        schoolName: schoolMap.get(a.schoolId)?.name ?? a.schoolId,
+        role: a.role,
+        datesLabel: formatAssignmentDates(a),
+      }));
 
   const editingTutor = editingAssignment ? tutorMap.get(editingAssignment.tutorId) : undefined;
   const editingSchool = editingAssignment ? schoolMap.get(editingAssignment.schoolId) : undefined;
@@ -483,6 +469,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
           title="Edit Assignment"
           tutor={editingTutor}
           school={editingSchool}
+          otherAssignments={getOtherAssignmentsForTutor(editingAssignment.tutorId, editingAssignment.id)}
           {...assignmentModalInitialProps(editingAssignment)}
           onSave={(data) => {
             onUpdateAssignment(editingAssignment.id, data);
@@ -496,16 +483,22 @@ export const BoardView: React.FC<BoardViewProps> = ({
         />
       )}
 
-      {/* New / Support / Overview Drop Assignment Modal */}
+      {/* New / Move Assignment Modal */}
       {pendingSupport && pendingTutor && pendingSchool && (
         <AssignmentModal
           title={
-            pendingSupport.initialRole === 'Support'
-              ? 'Configure Support Assignment'
-              : 'Configure Tutor Assignment'
+            pendingSupport.kind === 'move'
+              ? 'Move Tutor Assignment'
+              : pendingSupport.initialRole === 'Support'
+              ? 'Assign Support Tutor'
+              : 'Assign Main Tutor'
           }
           tutor={pendingTutor}
           school={pendingSchool}
+          otherAssignments={getOtherAssignmentsForTutor(
+            pendingTutor.id,
+            pendingSupport.kind === 'move' ? pendingSupport.assignment.id : undefined
+          )}
           initialRole={pendingSupport.initialRole}
           initialDates={pendingSupport.kind === 'move' ? pendingSupport.assignment.dates : []}
           initialNote={pendingSupport.kind === 'move' ? pendingSupport.assignment.note : ''}

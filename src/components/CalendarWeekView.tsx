@@ -12,7 +12,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
-import type { Assignment, School, Tutor, Weekday } from '../types';
+import type { Assignment, AssignmentRole, School, Tutor, Weekday } from '../types';
 import { getAssignmentCoverage } from '../utils/warnings';
 import { LanguageBadge } from './Badges';
 
@@ -142,6 +142,7 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
     dateIso: string;
   } | null>(null);
   const [quickSchoolId, setQuickSchoolId] = useState<string>(schools[0]?.id ?? '');
+  const [quickRole, setQuickRole] = useState<AssignmentRole>('Main');
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -399,6 +400,7 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
                             type="button"
                             onClick={() => {
                               setQuickAssignCell({ tutor, dateIso: wd.iso });
+                              setQuickRole('Main');
                               if (!quickSchoolId && schools[0]) setQuickSchoolId(schools[0].id);
                             }}
                             title={`Assign ${tutor.name} on ${wd.iso}`}
@@ -426,79 +428,149 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
       </DragOverlay>
 
       {/* Main Move Choice Modal */}
-      {pendingMainMove && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl border border-slate-200 space-y-3 text-xs">
-            <h3 className="text-sm font-bold text-slate-900">Move Tutor Assignment</h3>
-            <p className="text-slate-600">
-              Move <span className="font-semibold text-slate-900">{tutorMap.get(pendingMainMove.assignment.tutorId)?.name}</span>{' '}
-              to <span className="font-semibold text-indigo-700">{schoolMap.get(pendingMainMove.targetSchoolId)?.name}</span>:
-            </p>
-            <div className="space-y-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  const { assignment, targetSchoolId, dateIso, weekday } = pendingMainMove;
-                  // Keep Main on remaining school weekdays, add Support on target school for dateIso
-                  const remainingWeekdays = SCHOOL_WEEKDAYS.filter((w) => w !== weekday);
-                  onUpdateAssignment(assignment.id, { dates: remainingWeekdays });
-                  onAddAssignment({
-                    tutorId: assignment.tutorId,
-                    schoolId: targetSchoolId,
-                    role: 'Support',
-                    dates: [dateIso],
-                    note: `Assigned for ${dateIso}`,
-                  });
-                  setPendingMainMove(null);
-                }}
-                className="w-full rounded-xl border border-violet-300 bg-violet-50 px-3.5 py-2.5 text-left font-semibold text-violet-900 hover:bg-violet-100"
-              >
-                Move for {pendingMainMove.dateIso} only (Support at target, keep rest of week)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onMoveAssignment(pendingMainMove.assignment.id, pendingMainMove.targetSchoolId, 'Main', []);
-                  setPendingMainMove(null);
-                }}
-                className="w-full rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-left font-semibold text-indigo-900 hover:bg-indigo-100"
-              >
-                Move entire Main assignment (All week)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onRemoveAssignment(pendingMainMove.assignment.id);
-                  setPendingMainMove(null);
-                }}
-                className="w-full rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-left font-semibold text-rose-700 hover:bg-rose-100"
-              >
-                Unassign completely
-              </button>
-            </div>
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setPendingMainMove(null)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold text-slate-600 hover:bg-slate-100"
-              >
-                Cancel
-              </button>
+      {pendingMainMove && (() => {
+        const { assignment, targetSchoolId, dateIso, weekday } = pendingMainMove;
+        const cov = getAssignmentCoverage(assignment);
+        const remainingDates = cov.isAllWeek
+          ? SCHOOL_WEEKDAYS.filter((w) => w !== weekday)
+          : assignment.dates.filter((d) => d !== dateIso && d !== weekday);
+        const canSplit = cov.isAllWeek || remainingDates.length > 0;
+        const splitMain = (nextRole: AssignmentRole) => {
+          onUpdateAssignment(assignment.id, { dates: remainingDates });
+          onAddAssignment({
+            tutorId: assignment.tutorId,
+            schoolId: targetSchoolId,
+            role: nextRole,
+            dates: [dateIso],
+            note: nextRole === 'Main' ? '' : `Assigned for ${dateIso}`,
+          });
+          setPendingMainMove(null);
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl border border-slate-200 space-y-3 text-xs">
+              <h3 className="text-sm font-bold text-slate-900">Move Tutor Assignment</h3>
+              <p className="text-slate-600">
+                Move <span className="font-semibold text-slate-900">{tutorMap.get(assignment.tutorId)?.name}</span>{' '}
+                to <span className="font-semibold text-indigo-700">{schoolMap.get(targetSchoolId)?.name}</span>:
+              </p>
+              <div className="space-y-2 pt-1">
+                {canSplit ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => splitMain('Main')}
+                      className="w-full rounded-xl border border-blue-300 bg-blue-50 px-3.5 py-2.5 text-left font-semibold text-blue-900 hover:bg-blue-100"
+                    >
+                      Move for {dateIso} only as Main (keep {cov.isAllWeek ? 'rest of week' : remainingDates.join(', ')})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => splitMain('Support')}
+                      className="w-full rounded-xl border border-violet-300 bg-violet-50 px-3.5 py-2.5 text-left font-semibold text-violet-900 hover:bg-violet-100"
+                    >
+                      Move for {dateIso} only as Support (keep {cov.isAllWeek ? 'rest of week' : remainingDates.join(', ')})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onMoveAssignment(
+                          assignment.id,
+                          targetSchoolId,
+                          'Main',
+                          cov.isAllWeek ? [] : assignment.dates
+                        );
+                        setPendingMainMove(null);
+                      }}
+                      className="w-full rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-left font-semibold text-indigo-900 hover:bg-indigo-100"
+                    >
+                      Move entire Main assignment ({cov.isAllWeek ? 'All week' : assignment.dates.join(', ')})
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onMoveAssignment(assignment.id, targetSchoolId, 'Main', [dateIso]);
+                        setPendingMainMove(null);
+                      }}
+                      className="w-full rounded-xl border border-blue-300 bg-blue-50 px-3.5 py-2.5 text-left font-semibold text-blue-900 hover:bg-blue-100"
+                    >
+                      Move {dateIso} Main assignment to target school
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onMoveAssignment(assignment.id, targetSchoolId, 'Support', [dateIso]);
+                        setPendingMainMove(null);
+                      }}
+                      className="w-full rounded-xl border border-violet-300 bg-violet-50 px-3.5 py-2.5 text-left font-semibold text-violet-900 hover:bg-violet-100"
+                    >
+                      Move {dateIso} as Support to target school
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRemoveAssignment(assignment.id);
+                    setPendingMainMove(null);
+                  }}
+                  className="w-full rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-left font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  Unassign completely
+                </button>
+              </div>
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPendingMainMove(null)}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Quick Assign Day Modal */}
       {quickAssignCell && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl border border-slate-200 space-y-3 text-xs">
             <h3 className="text-sm font-bold text-slate-900">
-              Assign Support Day ({quickAssignCell.dateIso})
+              Assign Day ({quickAssignCell.dateIso})
             </h3>
             <p className="text-slate-600 bidi-text">
               Tutor: <span className="font-semibold text-slate-900">{quickAssignCell.tutor.name}</span>
             </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setQuickRole('Main')}
+                className={`rounded-xl border px-3 py-1.5 font-bold transition ${
+                  quickRole === 'Main'
+                    ? 'border-[#056FEC] bg-blue-50 text-[#043FAD] ring-1 ring-[#056FEC]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Main (This day)
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickRole('Support')}
+                className={`rounded-xl border border-dashed px-3 py-1.5 font-bold transition ${
+                  quickRole === 'Support'
+                    ? 'border-[#056FEC] bg-slate-100 text-[#1F2A55] ring-1 ring-[#056FEC]'
+                    : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Support (This day)
+              </button>
+            </div>
             <select
               value={quickSchoolId}
               onChange={(e) => setQuickSchoolId(e.target.value)}
@@ -525,14 +597,14 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
                     onAddAssignment({
                       tutorId: quickAssignCell.tutor.id,
                       schoolId: quickSchoolId,
-                      role: 'Support',
+                      role: quickRole,
                       dates: [quickAssignCell.dateIso],
-                      note: `Support on ${quickAssignCell.dateIso}`,
+                      note: quickRole === 'Main' ? '' : `Support on ${quickAssignCell.dateIso}`,
                     });
                   }
                   setQuickAssignCell(null);
                 }}
-                className="rounded-lg bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                className="rounded-lg bg-[#056FEC] px-4 py-1.5 font-semibold text-white hover:bg-[#043FAD]"
               >
                 Assign
               </button>
