@@ -27,6 +27,7 @@ import {
 import type { Assignment, AssignmentRole, BoardWarning, School, Tutor } from '../types';
 import { formatAssignmentDates } from '../utils/warnings';
 import { LanguageBadge, SessionBadge } from './Badges';
+import { SchoolModeEditor } from './SchoolModeEditor';
 
 interface SchoolDetailViewProps {
   school: School;
@@ -44,6 +45,7 @@ interface SchoolDetailViewProps {
   onClickAssignment: (assignment: Assignment) => void;
   onQuickAssign: (tutor: Tutor, role: AssignmentRole) => void;
   onUpdateSchool: (school: School) => void;
+  onApplySchoolMode: (school: School) => void;
 }
 
 const DraggableDetailChip: React.FC<{
@@ -255,6 +257,7 @@ export const SchoolDetailView: React.FC<SchoolDetailViewProps> = ({
   onClickAssignment,
   onQuickAssign,
   onUpdateSchool,
+  onApplySchoolMode,
 }) => {
   const [editingNeeded, setEditingNeeded] = useState(false);
   const [neededDraft, setNeededDraft] = useState(String(school.neededTutors));
@@ -476,6 +479,8 @@ export const SchoolDetailView: React.FC<SchoolDetailViewProps> = ({
             </div>
           </div>
         </div>
+
+        <SchoolModeEditor school={school} onSchoolModeSaved={onApplySchoolMode} />
 
         {/* Extra info row: contact, timetable, PM comments */}
         {(school.contactNum || school.timetable || school.pmComments) && (

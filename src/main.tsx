@@ -1,10 +1,5 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import './index.css';
-import App from './App.tsx';
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-);
+/**
+ * Placeholder. Vite resolves /src/main.tsx to productionMain or previewMain
+ * via the ischool-app-mode-entry plugin so this file is never the active graph root.
+ */
+export {};

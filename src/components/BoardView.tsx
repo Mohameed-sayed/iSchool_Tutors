@@ -41,6 +41,7 @@ interface BoardViewProps {
   onRemoveAssignment: (id: string) => void;
   onMoveAssignment: (id: string, targetSchoolId: string, role?: AssignmentRole, dates?: string[]) => void;
   onUpdateSchool: (school: School) => void;
+  onApplySchoolMode: (school: School) => void;
 }
 
 type PendingAssignmentModal =
@@ -60,6 +61,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
   onRemoveAssignment,
   onMoveAssignment,
   onUpdateSchool,
+  onApplySchoolMode,
 }) => {
   const [isPoolCollapsed, setIsPoolCollapsed] = useState(false);
   const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(null);
@@ -393,6 +395,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
               onClickAssignment={(a) => setEditingAssignment(a)}
               onQuickAssign={handleQuickAssign}
               onUpdateSchool={onUpdateSchool}
+              onApplySchoolMode={onApplySchoolMode}
             />
           ) : (
             <div

@@ -1,20 +1,38 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Layers, X } from 'lucide-react';
-import type { ImportPreviewData, ParsedAssignmentCandidate } from '../types';
+import type { ParsedAssignmentCandidate } from '../types';
 import { WEEKDAYS } from '../types';
+import { canConfirmImport, type ImportDecisionState, type ImportDryRunPreview } from '../utils/importDryRun';
 
 interface ImportPreviewModalProps {
-  preview: ImportPreviewData;
+  preview: ImportDryRunPreview;
   onCancel: () => void;
-  onConfirm: (resolvedCandidates: ParsedAssignmentCandidate[]) => void;
+  onConfirm: (resolvedCandidates: ParsedAssignmentCandidate[], decisions: ImportDecisionState) => void;
 }
 
 export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview, onCancel, onConfirm }) => {
   const [candidates, setCandidates] = useState<ParsedAssignmentCandidate[]>(preview.candidates);
+  const [reviewed, setReviewed] = useState(false);
+  const [resolvedStatuses, setResolvedStatuses] = useState<Record<number, 'Covered' | 'Not covered'>>({});
+  const [resolvedTutorLanguages, setResolvedTutorLanguages] = useState<Record<string, 'EN' | 'AR'>>({});
+  const [acknowledgedContinuations, setAcknowledgedContinuations] = useState<number[]>([]);
   const [filterMode, setFilterMode] = useState<'review' | 'all'>(
     preview.candidates.some((c) => c.needsReview) ? 'review' : 'all'
   );
   const [dateInputs, setDateInputs] = useState<Record<string, string>>({});
+  const decisions: ImportDecisionState = {
+    reviewed,
+    resolvedTutorIds: Object.fromEntries(
+      candidates
+        .filter((c) => c.matchConfidence === 'unmatched' && c.matchedTutorId)
+        .map((c) => [`${c.excelRow}:${c.extractedName}`, c.matchedTutorId as string])
+    ),
+    resolvedStatuses,
+    resolvedTutorLanguages,
+    acknowledgedContinuations,
+    skippedCandidateIds: candidates.filter((c) => c.skip).map((c) => c.id),
+  };
+  const confirmEnabled = canConfirmImport(preview, decisions);
 
   const reviewCount = useMemo(() => candidates.filter((c) => c.needsReview && !c.skip).length, [candidates]);
 
@@ -63,8 +81,8 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview,
             <div>
               <h2 className="text-lg font-bold text-[#1F2A55]">Excel Import Preview</h2>
               <p className="text-xs text-[#597587]">
-                File: <span className="font-semibold text-[#1F2A55]">{preview.fileName}</span> — Review fuzzy matches,
-                support dates, and merged school groups before importing.
+                File: <span className="font-semibold text-[#1F2A55]">{preview.fileName}</span> — Local dry-run only.
+                This preview does not write to Production and does not claim Production duplicate checks.
               </p>
             </div>
           </div>
@@ -84,17 +102,17 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview,
             <div className="text-lg font-bold text-[#1F2A55]">{preview.stats.totalTutors}</div>
           </div>
           <div className="rounded-xl bg-[#F7FAFF] px-3 py-2 border border-[#B1D1E6]/70">
-            <div className="text-[11px] text-[#597587]">Schools</div>
-            <div className="text-lg font-bold text-[#1F2A55]">{preview.stats.totalSchools}</div>
+            <div className="text-[11px] text-[#597587]">Numbered schools</div>
+            <div className="text-lg font-bold text-[#1F2A55]">{preview.stats.sourceSchoolCount}</div>
           </div>
           <div className="rounded-xl bg-[#E6F3FA] px-3 py-2 border border-[#ACE0FF]">
-            <div className="text-[11px] text-[#043FAD]">Merged Sub-rows</div>
-            <div className="text-lg font-bold text-[#056FEC]">{preview.stats.mergedRows}</div>
+            <div className="text-[11px] text-[#043FAD]">Continuation rows</div>
+            <div className="text-lg font-bold text-[#056FEC]">{preview.stats.continuationRowCount}</div>
           </div>
           <div className="rounded-xl bg-[#BCECCA]/40 px-3 py-2 border border-[#BCECCA]">
-            <div className="text-[11px] text-[#0A852D]">Exact / New ID</div>
+            <div className="text-[11px] text-[#0A852D]">Unique Tutor IDs / slots</div>
             <div className="text-lg font-bold text-[#0A852D]">
-              {preview.stats.exactMatches + preview.stats.newFromSchool}
+              {preview.stats.uniqueTutorIds} / {preview.stats.populatedTutorSlots}
             </div>
           </div>
           <div className="rounded-xl bg-[#FCF9E5] px-3 py-2 border border-[#FFBB1C]/60">
@@ -108,6 +126,103 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview,
         </div>
 
         {/* Merged schools notice */}
+        <div className="border-b border-[#E6EDF1] bg-white px-6 py-3 text-xs text-[#1F2A55] space-y-2">
+          <div>
+            Reconciliation scope: <span className="font-semibold">local board snapshot only</span>. Production reconciled:{' '}
+            <span className="font-semibold">{preview.productionReconciled ? 'yes' : 'no'}</span>. Writes:{' '}
+            <span className="font-semibold">none</span>. Replace existing:{' '}
+            <span className="font-semibold">{String(preview.writePolicy.replaceExisting)}</span>.
+          </div>
+          <div>
+            New schools: {preview.newSchoolCandidates.length}. Existing school matches:{' '}
+            {preview.existingSchoolMatches.length}. New tutors: {preview.newTutorCandidates.length}. Existing tutor
+            matches: {preview.existingTutorMatches.length}. Assignment candidates: {preview.candidates.length}. Duplicate
+            candidates: {preview.duplicateCandidates.length}. Conflicts: {preview.conflicts.length}. Missing required
+            fields: {preview.missingRequiredFields.length}. Manual decisions: {preview.manualDecisions.length}.
+          </div>
+          {preview.unresolvedTutorNames.length > 0 && (
+            <div className="text-rose-700">
+              Unresolved tutor names:{' '}
+              {preview.unresolvedTutorNames.map((u) => `${u.name} (row ${u.excelRow})`).join(', ')}
+            </div>
+          )}
+          {preview.continuations.length > 0 && (
+            <div className="space-y-1">
+              {preview.continuations.map((c) => (
+                <label key={c.excelRow} className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={acknowledgedContinuations.includes(c.excelRow)}
+                    onChange={(e) =>
+                      setAcknowledgedContinuations((prev) =>
+                        e.target.checked ? [...prev, c.excelRow] : prev.filter((row) => row !== c.excelRow)
+                      )
+                    }
+                  />
+                  <span>
+                    Continuation row {c.excelRow} stays attached to {c.parentSchoolName} as a separate{' '}
+                    {c.sessionStatus || 'unspecified'} session. Acknowledge before any import.
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          {preview.schoolRecords
+            .filter((s) => s.statusMissing)
+            .map((s) => (
+              <label key={s.excelRow} className="flex items-center gap-2">
+                <span>
+                  Row {s.excelRow} {s.name}: Status missing
+                </span>
+                <select
+                  value={resolvedStatuses[s.excelRow] ?? ''}
+                  onChange={(e) =>
+                    setResolvedStatuses((prev) => ({
+                      ...prev,
+                      [s.excelRow]: e.target.value as 'Covered' | 'Not covered',
+                    }))
+                  }
+                  className="rounded border border-slate-300 px-2 py-1"
+                >
+                  <option value="">Leave missing</option>
+                  <option value="Covered">Covered</option>
+                  <option value="Not covered">Not covered</option>
+                </select>
+              </label>
+            ))}
+          {preview.tutors
+            .filter((t) => t.language !== 'EN' && t.language !== 'AR')
+            .map((t) => (
+              <label key={t.id} className="flex items-center gap-2">
+                <span>
+                  {t.id} {t.name}: language missing
+                </span>
+                <select
+                  value={resolvedTutorLanguages[t.id] ?? ''}
+                  onChange={(e) =>
+                    setResolvedTutorLanguages((prev) => ({
+                      ...prev,
+                      [t.id]: e.target.value as 'EN' | 'AR',
+                    }))
+                  }
+                  className="rounded border border-slate-300 px-2 py-1"
+                >
+                  <option value="">Leave missing</option>
+                  <option value="EN">EN</option>
+                  <option value="AR">AR</option>
+                </select>
+              </label>
+            ))}
+          {preview.conflicts.length > 0 && (
+            <div className="text-amber-800">
+              Conflicts:{' '}
+              {preview.conflicts
+                .map((c) => `row ${c.excelRow} ${c.recordType} ${c.field}: "${c.existingValue}" vs "${c.incomingValue}"`)
+                .join('; ')}
+            </div>
+          )}
+        </div>
+
         {mergedSchools.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 border-b border-[#ACE0FF] bg-[#E6F3FA]/60 px-6 py-2 text-xs text-[#043FAD]">
             <Layers className="h-4 w-4 shrink-0 text-[#056FEC]" />
@@ -148,7 +263,7 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview,
             </button>
           </div>
           <span className="text-xs text-slate-500">
-            Fix fuzzy tutor matches or support days inline, then confirm.
+            Exact Tutor ID matching only. Unresolved names stay unresolved until selected manually.
           </span>
         </div>
 
@@ -185,6 +300,7 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview,
                   >
                     <td className="py-2.5 pr-3 align-top">
                       <div className="font-semibold text-slate-800 bidi-text">{c.schoolName}</div>
+                      {c.excelRow && <div className="text-[11px] text-slate-500">Excel row {c.excelRow}</div>}
                       {c.groupLabel && <div className="text-[11px] text-slate-500">{c.groupLabel}</div>}
                     </td>
 
@@ -198,11 +314,6 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview,
                         )}
                         {c.matchConfidence === 'new_from_school' && (
                           <span className="text-sky-700 font-medium">New tutor added from ID</span>
-                        )}
-                        {c.matchConfidence === 'fuzzy_name' && (
-                          <span className="text-amber-700 font-medium">
-                            Fuzzy match ({Math.round(c.matchScore * 100)}%)
-                          </span>
                         )}
                         {c.matchConfidence === 'unmatched' && (
                           <span className="text-rose-700 font-medium">Unmatched — please select</span>
@@ -366,12 +477,17 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({ preview,
             >
               Cancel
             </button>
+            <label className="flex items-center gap-2 text-xs text-[#1F2A55]">
+              <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
+              I reviewed this preview
+            </label>
             <button
               type="button"
-              onClick={() => onConfirm(candidates)}
-              className="rounded-xl bg-[#056FEC] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#043FAD]"
+              disabled={!confirmEnabled}
+              onClick={() => onConfirm(candidates, decisions)}
+              className="rounded-xl bg-[#056FEC] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#043FAD] disabled:cursor-not-allowed disabled:bg-slate-300"
             >
-              Confirm & Load Board
+              Confirm non-destructive import
             </button>
           </div>
         </div>

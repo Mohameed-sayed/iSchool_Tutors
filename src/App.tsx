@@ -3,37 +3,69 @@ import {
   AlertTriangle,
   Building2,
   CalendarDays,
+  Database,
   Download,
   FileJson,
   FileSpreadsheet,
+  Gauge,
+  History,
   Kanban,
+  LogOut,
   Redo2,
   RotateCcw,
   Search,
+  ShieldCheck,
   Undo2,
   Upload,
   Users,
   X,
 } from 'lucide-react';
 import seedJson from './data/seedData.json';
+import { AuditLogsView } from './components/AuditLogsView';
 import { BoardView } from './components/BoardView';
 import { CalendarWeekView } from './components/CalendarWeekView';
 import { ImportPreviewModal } from './components/ImportPreviewModal';
+import { LoginScreen } from './components/LoginScreen';
 import { SchoolsTableView } from './components/SchoolsTableView';
 import { TutorsTableView } from './components/TutorsTableView';
+import { WorkforceDashboard } from './components/WorkforceDashboard';
+import { useAuth } from './hooks/useAuth';
 import { useBoardStore } from './hooks/useBoardStore';
-import type { ActiveTab, BoardState, ImportPreviewData, ParsedAssignmentCandidate } from './types';
-import { candidatesToAssignments, exportBoardToExcel, parseWorkbookBuffer } from './utils/excelParser';
+import type { ActiveTab, BoardState, ParsedAssignmentCandidate } from './types';
+import { candidatesToAssignments, exportBoardToExcel } from './utils/excelParser';
+import {
+  buildImportDryRun,
+  canConfirmImport,
+  type ImportDecisionState,
+  type ImportDryRunPreview,
+} from './utils/importDryRun';
 import { exportStateAsJson, parseStateFromJson } from './utils/storage';
 import { computeWarnings } from './utils/warnings';
 
 const INITIAL_SEED = seedJson as BoardState;
 
 export function App() {
+  const auth = useAuth();
+  const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const showNotice = (kind: 'ok' | 'err', text: string) => {
+    setToast({ kind, text });
+    window.setTimeout(() => {
+      setToast((prev) => (prev?.text === text ? null : prev));
+    }, 4500);
+  };
+
   const {
     state,
+    loading: boardLoading,
+    syncing,
+    isEmptyDb,
+    conflictMessage,
+    clearConflict,
+    realtimeStatus,
     canUndo,
     canRedo,
+    refreshFromDb,
     undo,
     redo,
     replaceAll,
@@ -46,15 +78,23 @@ export function App() {
     bulkUpdateTutors,
     deleteTutors,
     upsertSchool,
+    applySchoolModeLocal,
     bulkUpdateSchools,
     deleteSchools,
-  } = useBoardStore(INITIAL_SEED);
+    saveTutorWorkforceConfig,
+    markWorkforceTutorDirty,
+    loadLocalScheduleFixture,
+    removeLocalScheduleFixture,
+  } = useBoardStore({
+    initialSeed: INITIAL_SEED,
+    enabled: auth.status === 'authenticated',
+    onSyncError: (msg) => showNotice('err', msg),
+  });
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('board');
   const [globalSearch, setGlobalSearch] = useState('');
   const [showWarnings, setShowWarnings] = useState(false);
-  const [importPreview, setImportPreview] = useState<ImportPreviewData | null>(null);
-  const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [importPreview, setImportPreview] = useState<ImportDryRunPreview | null>(null);
 
   const excelInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
@@ -66,17 +106,10 @@ export function App() {
 
   const errorCount = useMemo(() => warnings.filter((w) => w.severity === 'error').length, [warnings]);
 
-  const showNotice = (kind: 'ok' | 'err', text: string) => {
-    setToast({ kind, text });
-    window.setTimeout(() => {
-      setToast((prev) => (prev?.text === text ? null : prev));
-    }, 4500);
-  };
-
   const handleExcelFile = async (file: File) => {
     try {
       const buf = await file.arrayBuffer();
-      const preview = parseWorkbookBuffer(buf, file.name);
+      const preview = buildImportDryRun(buf, file.name, state);
       setImportPreview(preview);
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : 'Failed to parse Excel workbook.');
@@ -88,26 +121,46 @@ export function App() {
       const res = await fetch('/seed.xlsx');
       if (!res.ok) throw new Error('Seed Excel file not found.');
       const buf = await res.arrayBuffer();
-      const preview = parseWorkbookBuffer(buf, 'B2B Main Tutors Database Sheet (1).xlsx');
+      const preview = buildImportDryRun(buf, 'B2B Main Tutors Database Sheet (1).xlsx', state);
       setImportPreview(preview);
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : 'Could not load bundled Excel.');
     }
   };
 
-  const handleConfirmImport = (resolvedCandidates: ParsedAssignmentCandidate[]) => {
+  const handleConfirmImport = (
+    resolvedCandidates: ParsedAssignmentCandidate[],
+    decisions: ImportDecisionState
+  ) => {
     if (!importPreview) return;
+    if (!canConfirmImport(importPreview, decisions)) {
+      showNotice('err', 'Import is blocked until the preview is reviewed and decisions are resolved. No records were written.');
+      return;
+    }
     const assignments = candidatesToAssignments(resolvedCandidates);
-    replaceAll({
-      tutors: importPreview.tutors,
-      schools: importPreview.schools,
-      assignments,
-      lastUpdated: new Date().toISOString(),
-    });
+    replaceAll(
+      {
+        tutors: importPreview.tutors.map((t) => ({
+          ...t,
+          language:
+            t.language === 'EN' || t.language === 'AR'
+              ? t.language
+              : decisions.resolvedTutorLanguages[t.id] ?? t.language,
+        })),
+        schools: importPreview.schools.map((s) => {
+          const record = importPreview.schoolRecords.find((r) => r.schoolId === s.id);
+          const resolved = record ? decisions.resolvedStatuses[record.excelRow] : undefined;
+          return resolved ? { ...s, status: resolved } : s;
+        }),
+        assignments,
+        lastUpdated: new Date().toISOString(),
+      },
+      { replaceExisting: false }
+    );
     setImportPreview(null);
     showNotice(
       'ok',
-      `Imported ${importPreview.tutors.length} tutors, ${importPreview.schools.length} schools, and ${assignments.length} assignments.`
+      `Submitted ${importPreview.tutors.length} tutors, ${importPreview.schools.length} schools, and ${assignments.length} assignments without replacing existing records.`
     );
   };
 
@@ -127,7 +180,7 @@ export function App() {
     try {
       const text = await file.text();
       const parsed = parseStateFromJson(text);
-      replaceAll(parsed);
+      replaceAll(parsed, { replaceExisting: false });
       showNotice(
         'ok',
         `Loaded JSON (${parsed.tutors.length} tutors, ${parsed.schools.length} schools, ${parsed.assignments.length} assignments).`
@@ -136,6 +189,21 @@ export function App() {
       showNotice('err', err instanceof Error ? err.message : 'Invalid JSON file.');
     }
   };
+
+  if (auth.status !== 'authenticated' || !auth.admin) {
+    return (
+      <LoginScreen
+        status={auth.status}
+        deniedEmail={auth.deniedEmail}
+        authError={auth.authError}
+        authNotice={auth.authNotice}
+        onSignIn={auth.signIn}
+        onSignOut={auth.signOut}
+        onRequestReset={auth.requestPasswordReset}
+        onUpdatePassword={auth.updateRecoveryPassword}
+      />
+    );
+  }
 
   return (
     <div className="flex h-screen flex-col bg-[#F8FAFC] text-[#1F2A55] overflow-hidden">
@@ -159,13 +227,15 @@ export function App() {
               </div>
             </div>
 
-            <nav className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs">
+            <nav className="flex max-w-full flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs">
               {(
                 [
                   { id: 'board', label: 'Board', Icon: Kanban },
                   { id: 'tutors', label: 'Tutors', Icon: Users },
                   { id: 'schools', label: 'Schools', Icon: Building2 },
                   { id: 'calendar', label: 'Calendar', Icon: CalendarDays },
+                  { id: 'workforce', label: 'Workforce', Icon: Gauge },
+                  { id: 'audit', label: 'Audit Logs', Icon: History },
                 ] as const
               ).map(({ id, label, Icon }) => (
                 <button
@@ -273,7 +343,7 @@ export function App() {
               }}
             />
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex max-w-full flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => excelInputRef.current?.click()}
@@ -337,6 +407,48 @@ export function App() {
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
+
+              {/* Admin session badge + Sign Out */}
+              <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 pl-2.5 pr-1 py-1">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#056FEC] shrink-0" />
+                <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[9px] font-extrabold text-[#043FAD]">
+                  {auth.admin.role}
+                </span>
+                <span
+                  className="hidden 2xl:inline max-w-[140px] truncate text-[11px] font-semibold text-[#1F2A55]"
+                  title={`${auth.admin.email} (${auth.admin.id})`}
+                >
+                  {auth.admin.displayName || auth.admin.email}
+                </span>
+                {syncing ? (
+                  <span className="text-[10px] font-semibold text-[#056FEC] px-1">Syncing...</span>
+                ) : realtimeStatus === 'connected' ? (
+                  <span
+                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 px-1"
+                    title="Live multi-admin sync active"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Live
+                  </span>
+                ) : realtimeStatus === 'reconnecting' ? (
+                  <span
+                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 px-1"
+                    title="Reconnecting live sync..."
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    Reconnecting
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => void auth.signOut()}
+                  title={`Sign out (${auth.admin.email})`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 transition"
+                >
+                  <LogOut className="h-3 w-3" />
+                  <span className="hidden sm:inline">Sign Out</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -358,8 +470,74 @@ export function App() {
         </div>
       )}
 
+      {/* Optimistic Concurrency Conflict Banner */}
+      {conflictMessage && (
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-5 py-2.5 text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+            <span className="font-semibold">{conflictMessage}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void refreshFromDb();
+                showNotice('ok', 'Refreshed latest board state.');
+              }}
+              className="rounded-xl bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700 transition"
+            >
+              Refresh & Retry
+            </button>
+            <button
+              type="button"
+              onClick={clearConflict}
+              className="rounded-xl border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Empty Database Bootstrap Banner */}
+      {isEmptyDb && (
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-blue-200 bg-blue-50 px-5 py-2.5 text-xs text-[#043FAD]">
+          <div className="flex items-center gap-2">
+            <Database className="h-4 w-4 text-[#056FEC] shrink-0" />
+            <span className="font-semibold">
+              Your Supabase database is currently empty. Load the bundled Excel seed data or import a workbook.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                resetToSeed();
+                showNotice('ok', 'Seed data synced to Supabase database.');
+              }}
+              className="rounded-xl bg-[#056FEC] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#043FAD] transition"
+            >
+              Load Initial Seed Data
+            </button>
+            <button
+              type="button"
+              onClick={() => excelInputRef.current?.click()}
+              className="rounded-xl border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold text-[#043FAD] hover:bg-blue-100/50 transition"
+            >
+              Import Excel
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content View */}
       <main className="flex flex-1 flex-col min-h-0 overflow-hidden">
+        {boardLoading ? (
+          <div className="flex flex-1 items-center justify-center text-xs font-semibold text-slate-500">
+            Loading board data from Supabase...
+          </div>
+        ) : (
+          <>
         {activeTab === 'board' && (
           <BoardView
             tutors={state.tutors}
@@ -374,6 +552,7 @@ export function App() {
             onRemoveAssignment={removeAssignment}
             onMoveAssignment={moveAssignment}
             onUpdateSchool={upsertSchool}
+            onApplySchoolMode={applySchoolModeLocal}
           />
         )}
 
@@ -411,6 +590,24 @@ export function App() {
             onMoveAssignment={moveAssignment}
             onRemoveAssignment={removeAssignment}
           />
+        )}
+
+        {activeTab === 'workforce' && (
+          <WorkforceDashboard
+            board={state}
+            globalSearch={globalSearch}
+            loading={boardLoading}
+            adminIdentity={auth.admin?.email || auth.admin?.id || 'Admin'}
+            onSaveTutorWorkforceConfig={saveTutorWorkforceConfig}
+            onMarkWorkforceTutorDirty={markWorkforceTutorDirty}
+            onReloadWorkforce={() => refreshFromDb({ silent: true })}
+            onLoadLocalScheduleFixture={loadLocalScheduleFixture}
+            onRemoveLocalScheduleFixture={removeLocalScheduleFixture}
+          />
+        )}
+
+        {activeTab === 'audit' && <AuditLogsView globalSearch={globalSearch} />}
+          </>
         )}
       </main>
 
