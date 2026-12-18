@@ -4,13 +4,12 @@ import type {
   ImportPreviewData,
   ParsedAssignmentCandidate,
   School,
-  SchoolCoverageStatus,
   SchoolGroup,
   SchoolLanguage,
   SessionStatus,
   Tutor,
   TutorLanguage,
-} from '../types';
+} from '../types/index.ts';
 
 function cellStr(val: unknown): string {
   if (val === null || val === undefined) return '';
@@ -68,76 +67,10 @@ function normalizeSessionStatus(raw: unknown): SessionStatus {
   return 'Offline';
 }
 
-function normalizeSchoolStatus(raw: unknown): SchoolCoverageStatus {
-  const s = cellStr(raw).toLowerCase();
-  if (s === 'covered') return 'Covered';
-  return 'Not covered';
-}
-
 function normalizeTutorId(raw: string): string {
   const match = raw.match(/T-\s*(\d+)/i);
   if (match) return `T-${match[1]}`;
   return raw.trim().toUpperCase();
-}
-
-/**
- * Simple normalized Levenshtein + token overlap similarity (0..1) for fuzzy tutor matching.
- */
-function similarityScore(query: string, target: string): number {
-  const q = query.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff\s]/g, ' ').replace(/\s+/g, ' ').trim();
-  const t = target.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff\s]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!q || !t) return 0;
-  if (q === t) return 1;
-  if (t.startsWith(q) || t.includes(` ${q}`) || q.includes(t)) {
-    return 0.85;
-  }
-
-  const qTokens = q.split(' ').filter(Boolean);
-  const tTokens = t.split(' ').filter(Boolean);
-
-  let tokenHits = 0;
-  for (const qt of qTokens) {
-    let bestToken = 0;
-    for (const tt of tTokens) {
-      if (qt === tt) {
-        bestToken = 1;
-        break;
-      }
-      if (tt.startsWith(qt) || qt.startsWith(tt)) {
-        bestToken = Math.max(bestToken, 0.8);
-      } else {
-        const lev = levenshtein(qt, tt);
-        const maxLen = Math.max(qt.length, tt.length);
-        const sim = 1 - lev / maxLen;
-        if (sim > 0.72) bestToken = Math.max(bestToken, sim);
-      }
-    }
-    tokenHits += bestToken;
-  }
-
-  const tokenScore = tokenHits / Math.max(qTokens.length, 1);
-  // Bonus if first name matches strongly
-  const firstMatch =
-    qTokens[0] && tTokens[0] && (qTokens[0] === tTokens[0] || levenshtein(qTokens[0], tTokens[0]) <= 1)
-      ? 0.15
-      : 0;
-
-  return Math.min(1, tokenScore * 0.85 + firstMatch);
-}
-
-function levenshtein(a: string, b: string): number {
-  const m = a.length;
-  const n = b.length;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-    }
-  }
-  return dp[m][n];
 }
 
 /**
@@ -499,7 +432,7 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer, fileName = 'workbook.xl
     const colPm = findHeaderIndex(headers, ['pm comments']);
     const colSchoolContact = findHeaderIndex(headers, ['school contact']);
     const colOwner = findHeaderIndex(headers, ['education owner']);
-    const colStatus = findHeaderIndex(headers, ['status']);
+    const colStatus = headers.findIndex((h) => h.toLowerCase().replace(/\s+/g, ' ').trim() === 'status');
 
     const tutorCols = [colT1, colT2, colT3, colT4].filter((i) => i !== -1);
 
@@ -596,7 +529,12 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer, fileName = 'workbook.xl
           neededTutors: rowNeeded,
           educationOwner: colOwner !== -1 ? cellStr(row[colOwner]) : '',
           pmComments: colPm !== -1 ? cellStr(row[colPm]) : '',
-          status: colStatus !== -1 ? normalizeSchoolStatus(row[colStatus]) : 'Not covered',
+          status:
+            colStatus !== -1 && cellStr(row[colStatus]).toLowerCase() === 'covered'
+              ? 'Covered'
+              : colStatus !== -1 && cellStr(row[colStatus]).toLowerCase() === 'not covered'
+                ? 'Not covered'
+                : 'Not covered',
           groups: [firstGroup],
           contactNum: colSchoolContact !== -1 ? cellStr(row[colSchoolContact]) : undefined,
           timetable: colTime !== -1 ? cellStr(row[colTime]) : undefined,
@@ -653,28 +591,11 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer, fileName = 'workbook.xl
             matchScore = 1;
           }
         } else {
-          // Fuzzy name matching
-          let bestId: string | null = null;
-          let bestScore = 0;
-          for (const tutor of tutorMap.values()) {
-            const score = similarityScore(parsed.extractedName, tutor.name);
-            if (score > bestScore) {
-              bestScore = score;
-              bestId = tutor.id;
-            }
-          }
-          if (bestId && bestScore >= 0.45) {
-            matchedTutorId = bestId;
-            matchConfidence = 'fuzzy_name';
-            matchScore = Number(bestScore.toFixed(2));
-          } else {
-            matchConfidence = 'unmatched';
-            matchScore = Number(bestScore.toFixed(2));
-          }
+          matchConfidence = 'unmatched';
+          matchScore = 0;
         }
 
         const needsReview =
-          matchConfidence === 'fuzzy_name' ||
           matchConfidence === 'unmatched' ||
           (parsed.role === 'Support' && parsed.dateUncertain);
 

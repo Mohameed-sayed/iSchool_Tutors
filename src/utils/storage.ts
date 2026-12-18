@@ -1,4 +1,5 @@
 import type { BoardState } from '../types';
+import { isLocalSessionId } from './localScheduleFixture.ts';
 
 const STORAGE_KEY = 'tsab_board_state_v1';
 const DB_NAME = 'tsab_local_db';
@@ -54,13 +55,26 @@ export async function loadFromIndexedDB(): Promise<BoardState | null> {
   }
 }
 
+function cacheableBoardState(state: BoardState): BoardState {
+  // Schedule edits and local session fixtures are not Production persistence.
+  return {
+    tutors: state.tutors.filter((item) => !isLocalSessionId(item.id)),
+    schools: state.schools.filter((item) => !isLocalSessionId(item.id)),
+    assignments: state.assignments.filter(
+      (item) => !isLocalSessionId(item.id) && !isLocalSessionId(item.tutorId) && !isLocalSessionId(item.schoolId),
+    ),
+    lastUpdated: state.lastUpdated,
+  };
+}
+
 export function saveBoardState(state: BoardState): void {
+  const cached = cacheableBoardState(state);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cached));
   } catch {
     // ignore quota error and rely on IndexedDB
   }
-  void saveToIndexedDB(state);
+  void saveToIndexedDB(cached);
 }
 
 export function loadBoardStateSync(): BoardState | null {
@@ -74,11 +88,29 @@ export function loadBoardStateSync(): BoardState | null {
         schools: parsed.schools,
         assignments: parsed.assignments,
         lastUpdated: parsed.lastUpdated ?? new Date().toISOString(),
+        schedules: parsed.schedules,
+        scheduleExceptions: parsed.scheduleExceptions,
+        vacations: parsed.vacations,
       };
     }
     return null;
   } catch {
     return null;
+  }
+}
+
+export function clearLocalBoardCache(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    if (typeof indexedDB !== 'undefined') {
+      indexedDB.deleteDatabase(DB_NAME);
+    }
+  } catch {
+    // ignore IndexedDB errors
   }
 }
 
@@ -96,5 +128,8 @@ export function parseStateFromJson(jsonText: string): BoardState {
     schools: parsed.schools,
     assignments: parsed.assignments,
     lastUpdated: parsed.lastUpdated ?? new Date().toISOString(),
+    schedules: parsed.schedules,
+    scheduleExceptions: parsed.scheduleExceptions,
+    vacations: parsed.vacations,
   };
 }

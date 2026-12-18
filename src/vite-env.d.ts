@@ -1,0 +1,13 @@
+/// <reference types="vite/client" />
+
+declare const __ISCHOOL_APP_MODE__: 'production' | 'preview-fixtures';
+
+interface ImportMetaEnv {
+  readonly VITE_APP_MODE?: string;
+  readonly VITE_SUPABASE_URL?: string;
+  readonly VITE_SUPABASE_ANON_KEY?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}

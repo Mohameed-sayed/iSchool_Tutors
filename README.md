@@ -40,6 +40,22 @@ A lightweight, local-first web application built with **React + Vite + TypeScrip
 
 ### Prerequisites
 - Node.js 18+ (tested on v22.16.0)
+- A Supabase project (PostgreSQL + Auth)
+
+### Supabase Setup (Single-Admin Model, Max 5 Admins)
+1. In the **Supabase Dashboard** → **Authentication** → **Providers** → **Email**, turn **OFF** *"Allow new users to sign up"* (disables public self-registration).
+2. Open **SQL Editor** in Supabase and run [`supabase/schema.sql`](supabase/schema.sql). This creates `authorized_admins`, `tutors`, `schools`, `assignments`, and `audit_logs` with strict Row Level Security (RLS), complete anonymous access revocation, max-5-admin enforcement (with advisory locking), optimistic concurrency control (`version`), transactional bulk import RPCs, Realtime sync, and automatic database-level audit triggers.
+3. Create or invite up to 5 team members under **Authentication** → **Users**, then insert their emails into `public.authorized_admins`:
+   ```sql
+   INSERT INTO public.authorized_admins (email, display_name)
+   VALUES
+     ('admin1@ischooltech.com', 'Admin 1'),
+     ('admin2@ischooltech.com', 'Admin 2'),
+     ('admin3@ischooltech.com', 'Admin 3'),
+     ('admin4@ischooltech.com', 'Admin 4'),
+     ('admin5@ischooltech.com', 'Admin 5');
+   ```
+4. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (never put `service_role` keys in `.env`).
 
 ### Start in Development Mode
 ```bash
